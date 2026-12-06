@@ -14,7 +14,7 @@ The adapter is imported from the versioned development website in the root's aft
 
 ## Calibration configuration
 
-In the Builder select **OET: Setup** in the visible component tree and click the open-box icon (between the plug icon and the ellipsis). The panel is titled Template. It opens by default for this component and contains the four calibration parameters. The root is hidden in the lab.js 20.2.4 tree; the root hooks read the setup component's parameters, so no script editing is required in the supplied example.
+In the Builder select **OET: Setup** in the visible component tree and click the open-box icon (between the plug icon and the ellipsis). The panel is titled Template. It opens by default for this component and contains the calibration parameters and five quality gate settings. The root is hidden in the lab.js 20.2.4 tree; the root hooks read the setup component's parameters, so no script editing is required in the supplied example.
 
 | Parameter | Accepted values |
 |---|---|
@@ -59,3 +59,7 @@ The existing pilot, gaze algorithms and Experiment API remain unchanged. The moc
 ## Milestone and timing investigation
 
 The first browser-verified Builder implementation is preserved at branch `milestone/labjs-builder-0.1.0`, commit `4eb47dd5f6a5b0e73039a62fa1119c9eb5b00034`. The active integration branch advances independently. See [TIMING.md](TIMING.md) for the timing investigation and follow-up protocol.
+
+### Adjustable quality gate
+
+In **OET: Setup → open-box icon**, edit the numerical parameters `maxValidationPx` (mean error, default 100 CSS px), `maxPointErrorPx` (worst target, default 200 CSS px), `maxPrecisionPx` (RMS sample-to-sample precision, default 25 CSS px), `maxDataLoss` (fraction, default 0.2), and `maxAttempts` (total attempts, default 3). All criteria must pass. For coarse demonstrations, 150 CSS px mean and 300 CSS px maximum target error are reasonable provisional alternatives, not empirically validated acceptance criteria. The defaults remain unchanged; the selected thresholds are passed to the adapter and saved in the recording metadata.
