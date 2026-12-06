@@ -30,7 +30,7 @@ jobs:
       - name: Checkout dev
         uses: actions/checkout@v6
         with:
-          ref: dev
+          ref: ${{ github.event_name == 'workflow_dispatch' && github.ref_name != 'main' && github.ref_name || 'dev' }}
           path: dev-src
 
       - name: Set up Node
@@ -77,6 +77,27 @@ jobs:
           mkdir -p site/dev
           cp -R main-src/dist/. site/
           cp -R dev-src/dist/. site/dev/
+
+      - name: Package and verify SDK
+        working-directory: dev-src
+        run: |
+          npm run package:sdk
+          npm run verify:sdk-package
+
+      - name: Publish SDK and lab.js pilot
+        run: |
+          VERSION=$(node -p "require('./dev-src/package.json').version")
+          test "$VERSION" = "0.3.0"
+          mkdir -p "site/sdk/$VERSION" site/integrations/labjs
+          cp -R dev-src/dist-sdk/. "site/sdk/$VERSION/"
+          cp dev-src/LICENSE "site/sdk/$VERSION/LICENSE"
+          cp dev-src/examples/labjs-pilot/index.html site/integrations/labjs/index.html
+          test -s "site/sdk/$VERSION/sdk-manifest.json"
+          test -s "site/sdk/$VERSION/workers/face-landmarker.worker.js"
+          test -s site/integrations/labjs/index.html
+          # Pages cannot serve individual files larger than 100 MiB via this workflow reliably.
+          find "site/sdk/$VERSION" -type f -size +100M -print
+          du -sh site
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
