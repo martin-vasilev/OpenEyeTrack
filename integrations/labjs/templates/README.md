@@ -8,7 +8,7 @@ Download a `.study.json` file from this directory using the Raw download option,
 | [Large-print reading](provo-large-print-reading.study.json) | 3 Provo passages, 10 pages, self-paced, 3 yes/no questions | Full |
 | [Scene viewing](scene-viewing.study.json) | 6 original illustrated scenes, randomized order, 5 seconds each, recognition questions | Medium |
 
-All templates preserve the researcher-selected protocol, progressive retries and the same gate thresholds. They are proof-of-concept studies, not normed assessments. No raw video is saved. Add appropriate informed consent and approved data handling before participant testing. The new templates have not been browser-verified yet.
+All templates expose the researcher-selected protocol, retry policy and quality gate thresholds in the OET: Setup Parameters panel. They are proof-of-concept studies, not normed assessments. No raw video is saved. Add appropriate informed consent and approved data handling before participant testing. The new templates have not been browser-verified yet.
 
 ## Pro/anti-saccade task
 
@@ -32,3 +32,7 @@ Six original vector images (park, desk, beach, street, kitchen, mountains) are e
 ## Data and geometry
 
 Use the ordinary lab.js CSV/JSON export. Existing `oet_record_type` payload records contain metadata, samples, messages, markers, summary and timing probes. Join gaze sample `trial` with behavioral `oet_component_id`, and group by the behavioral trial/passage/image fields. For `phase: show` markers, adapter 0.3.1 additionally exports `regions`, an array of {id,left,top,width,height} for DOM elements marked `data-oet-region`. All values are viewport CSS pixels. Existing `target` uses centre x/y and size. Region geometry reflects the show callback, not a hardware-measured screen onset. Marked regions can overlap (e.g. image and left-half); analyze at the intended level. Do not interpret raw sample labels as verified physical acquisition timestamps. Use the show/end frame references and diagnostics for time-resolved analyses; check geometry changes and exclude invalid segments. Native remote submission still needs a host-specific test.
+
+### Adjustable quality gate
+
+In **OET: Setup → open-box icon**, edit the numerical parameters `maxValidationPx` (mean error, default 100 CSS px), `maxPointErrorPx` (worst target, default 200 CSS px), `maxPrecisionPx` (RMS sample-to-sample precision, default 25 CSS px), `maxDataLoss` (fraction, default 0.2), and `maxAttempts` (total attempts, default 3). All criteria must pass. For coarse demonstrations, 150 CSS px mean and 300 CSS px maximum target error are reasonable provisional alternatives, not empirically validated acceptance criteria. The defaults remain unchanged; the selected thresholds are passed to the adapter and saved in the recording metadata.
