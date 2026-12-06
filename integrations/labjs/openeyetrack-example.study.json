@@ -132,7 +132,7 @@
       ],
       "metadata": {
         "title": "OpenEyeTrack – five-target example",
-        "description": "Builder-native eye-tracking example with automatic component markers and gaze data in the lab.js datastore. Demonstration only; add study-specific consent before collecting participant data.",
+        "description": "Builder-native eye-tracking example with automatic component markers and gaze data in the lab.js datastore. Demonstration only; add study-specific consent before collecting participant data. Adapter 0.2.0 requires successful validation and records browser timing probes.",
         "repository": "https://github.com/martin-vasilev/OpenEyeTrack",
         "contributors": "OpenEyeTrack"
       },
@@ -140,7 +140,7 @@
         {
           "title": "OpenEyeTrack: load and attach",
           "message": "after:prepare",
-          "code": "const { OpenEyeTrackLabAdapter } = await import('https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/adapter.mjs');\nthis.oet = new OpenEyeTrackLabAdapter({\n  preset: 'quick', // Change to 'full' for a longer calibration\n  titlePrefix: 'ET:',\n  // maxValidationPx: 100, // Example only; choose a study-specific criterion\n  // sdkBase: './openeyetrack/', // If SDK assets are bundled locally\n});\nthis.oet.attach(this);"
+          "code": "const { OpenEyeTrackLabAdapter } = await import('https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/adapter.mjs');\nthis.oet = new OpenEyeTrackLabAdapter({\n  preset: 'quick', // Integration test only; use full for research\n  retryPreset: 'full',\n  maxAttempts: 3,\n  maxValidationPx: 100,\n  maxPointErrorPx: 200,\n  maxPrecisionPx: 25,\n  maxDataLoss: 0.2,\n  timingDiagnostics: true,\n  titlePrefix: 'ET:',\n  // sdkBase: './openeyetrack/', // If SDK assets are bundled locally\n});\nthis.oet.attach(this);"
         },
         {
           "title": "OpenEyeTrack: save and close",
