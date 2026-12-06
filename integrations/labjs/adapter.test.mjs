@@ -17,12 +17,17 @@ assert.equal(study.components.root.parameters.length,0);
 assert.equal(study.components['5']._tab,'Parameters');
 const initScript=study.components.root.messageHandlers.find(h=>h.message==='after:prepare').code;
 const mockInit= new AsyncFunction('OpenEyeTrackLabAdapter',initScript.replace(/^const \{ OpenEyeTrackLabAdapter \} = await import\([^\n]+\);\s*/,''));
-const fakeRoot={options:{content:[{options:{title:'OET: Setup'},parameters:{calibrationPreset:'custom',calibrationPoints:25,calibrationRuns:4,calibrationRetry:'same'}}]}};
+const fakeRoot={options:{content:[{options:{title:'OET: Setup'},parameters:{calibrationPreset:'custom',calibrationPoints:25,calibrationRuns:4,calibrationRetry:'same',maxValidationPx:150,maxPointErrorPx:300,maxPrecisionPx:30,maxDataLoss:0.25,maxAttempts:4}}]}};
 class MockAdapter { constructor(options){this.options=options;} attach(root){this.root=root;} }
 await mockInit.call(fakeRoot,MockAdapter);
 assert.equal(fakeRoot.oet.options.preset,'custom');
 assert.deepEqual(fakeRoot.oet.options.customCalibration,{points:25,repetitions:4});
 assert.equal(fakeRoot.oet.options.retryPreset,'same');
+assert.equal(fakeRoot.oet.options.maxValidationPx,150);
+assert.equal(fakeRoot.oet.options.maxPointErrorPx,300);
+assert.equal(fakeRoot.oet.options.maxPrecisionPx,30);
+assert.equal(fakeRoot.oet.options.maxDataLoss,0.25);
+assert.equal(fakeRoot.oet.options.maxAttempts,4);
 assert.equal(fakeRoot.oet.root,fakeRoot);
 const mk = (title,content) => ({
   options:{title,content,el:{querySelector:()=>null}},data:{},hooks:{},
@@ -126,7 +131,13 @@ for (const name of ['pro-anti-saccade','provo-large-print-reading','scene-viewin
   }
   visit('root');
   assert.equal(seen.size,Object.keys(s.components).length);
-  assert.equal(s.components['5'].parameters.length,4);
+  assert.equal(s.components['5'].parameters.length,9);
+  for (const [key,value] of Object.entries({maxValidationPx:100,maxPointErrorPx:200,maxPrecisionPx:25,maxDataLoss:0.2,maxAttempts:3})) {
+    const p=s.components['5'].parameters.find(p=>p.name===key);
+    assert.equal(p?.type,'number');
+    assert.equal(Number(p?.value),value);
+    assert.ok(s.components.root.messageHandlers[0].code.includes('calibration.'+key));
+  }
   assert.ok(s.components.root.messageHandlers[0].code.includes('setup.parameters'));
 }
 const pro=loadTemplate('pro-anti-saccade');
