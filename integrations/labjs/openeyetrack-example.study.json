@@ -20,7 +20,7 @@
         }
       ],
       "messageHandlers": [],
-      "content": "<main class=\"content-vertical-center content-horizontal-center\"><div><h2>Follow the targets</h2><p>Look at each target until it moves. Press Space to begin.</p></div></main>"
+      "content": "<main class=\"content-vertical-center content-horizontal-center\"><div><h2>Follow the targets</h2><p>Look at each target until it moves. Press Space to begin webcam setup.</p></div></main>"
     },
     "2": {
       "id": "2",
@@ -102,12 +102,23 @@
       "content": "<main class=\"content-vertical-center content-horizontal-center\"><div><h2>Finished</h2><p>The experiment will now close the camera and save its records.</p></div></main>",
       "timeout": "1000"
     },
+    "5": {
+      "id": "5",
+      "type": "lab.html.Screen",
+      "title": "OET: Setup",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "content": "<main class=\"content-vertical-center content-horizontal-center\"><p>Preparing webcam calibration…</p></main>"
+    },
     "root": {
       "id": "root",
       "type": "lab.flow.Sequence",
       "title": "root",
       "children": [
         "1",
+        "5",
         "2",
         "4"
       ],
@@ -130,11 +141,6 @@
           "title": "OpenEyeTrack: load and attach",
           "message": "after:prepare",
           "code": "const { OpenEyeTrackLabAdapter } = await import('https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/adapter.mjs');\nthis.oet = new OpenEyeTrackLabAdapter({\n  preset: 'quick', // Change to 'full' for a longer calibration\n  titlePrefix: 'ET:',\n  // maxValidationPx: 100, // Example only; choose a study-specific criterion\n  // sdkBase: './openeyetrack/', // If SDK assets are bundled locally\n});\nthis.oet.attach(this);"
-        },
-        {
-          "title": "OpenEyeTrack: calibrate and record",
-          "message": "before:run",
-          "code": "await this.oet.setup();\nthis.oet.start();"
         },
         {
           "title": "OpenEyeTrack: save and close",
