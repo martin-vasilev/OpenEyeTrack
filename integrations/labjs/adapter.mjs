@@ -1,10 +1,29 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.1.0 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.2.0 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.1.0';
+export const ADAPTER_VERSION = '0.2.0';
 const DEFAULT_BASE = 'https://martin-vasilev.github.io/OpenEyeTrack/sdk/0.3.0/';
 const now = () => performance.timeOrigin + performance.now();
+const geometry = () => ({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,fullscreen:!!document.fullscreenElement});
+export function evaluateCalibration(result, config, limits, changed=false) {
+  const v = result?.validation;
+  const issues = [];
+  if (!v) return {passed:false,issues:['No validation result']};
+  const check = (value, max, label) => {
+    if (!Number.isFinite(value) || value < 0 || value > max) issues.push(label);
+  };
+  check(v.meanPx, limits.maxValidationPx, 'Mean validation error exceeds limit or is invalid');
+  check(v.precisionRmsS2SPx, limits.maxPrecisionPx, 'Precision exceeds limit or is invalid');
+  check(v.dataLoss, limits.maxDataLoss, 'Validation data loss exceeds limit or is invalid');
+  if (v.points !== config.points || v.pointResults?.length !== config.points) issues.push('Not all validation targets have valid data');
+  for (const p of v.pointResults ?? []) {
+    check(p.accuracyPx, limits.maxPointErrorPx, 'A validation target exceeds the error limit');
+    if (!(p.samplesExpected > 0 && p.samplesValid/p.samplesExpected >= 1-limits.maxDataLoss)) issues.push('Insufficient data at a validation target');
+  }
+  if (changed) issues.push('Viewport or zoom changed during calibration');
+  return {passed:issues.length===0,issues:[...new Set(issues)]};
+}
 function node(tag, text) {
   const el = document.createElement(tag);
   if (text) el.textContent = text;
@@ -12,8 +31,14 @@ function node(tag, text) {
 }
 export class OpenEyeTrackLabAdapter {
   constructor(options = {}) {
-    this.options = {sdkBase: DEFAULT_BASE, preset:'full', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, maxValidationPx:null, ...options};
+    this.options = {sdkBase: DEFAULT_BASE, preset:'full', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'full', timingDiagnostics:true, ...options};
     if (!Number.isInteger(this.options.chunkSize) || this.options.chunkSize < 1) throw new Error('Invalid chunkSize');
+    for (const key of ['maxValidationPx','maxPointErrorPx','maxPrecisionPx','maxDataLoss']) {
+      if (!Number.isFinite(this.options[key]) || this.options[key] < 0) throw new Error('Invalid '+key);
+    }
+    if (this.options.maxDataLoss >= 1 || !Number.isInteger(this.options.maxAttempts) || this.options.maxAttempts < 1) throw new Error('Invalid calibration gate settings');
+    this.attempts = [];
+    this.timing = {frames:[],videoFrames:[],longTasks:[],geometryChanges:[],limit:20000};
     this.sessionId = crypto.randomUUID();
     this.markers = [];
     this.counter = 0;
@@ -58,39 +83,114 @@ export class OpenEyeTrackLabAdapter {
     status.setAttribute('role','status');
     panel.append(title,text,button,status); overlay.append(panel); document.body.append(overlay);
     await new Promise((resolve,reject) => {
+      const abort = node('button','End session');
+      panel.append(abort);
+      let busy = false;
+      const fail = error => {
+        this.close(); button.remove(); abort.remove();
+        status.textContent = 'Eye-tracking setup ended: '+String(error)+'. No experimental trials will run. You may close this page.';
+        document.body.append(overlay); reject(error);
+      };
+      abort.onclick = () => { if (!busy) fail(new Error('Participant ended setup')); };
       button.onclick = async () => {
-        button.disabled = true;
+        if (busy) return;
+        busy = true; button.disabled = true; abort.disabled = true;
+        const attempt = this.attempts.length+1;
+        const preset = attempt===1 ? this.options.preset : this.options.retryPreset;
+        let result = null, verdict, config, before, after, changed=false;
+        const onResize = () => { changed = true; };
         try {
           status.textContent = 'Loading eye tracker…';
           await this.initialize();
           this.camera = await this.runtime.setConnectionState(true,{frameRate:60});
           overlay.remove();
-          const config = this.sdk.defaultCalibrationConfig();
-          if (this.options.preset === 'quick') Object.assign(config,{points:5,repetitions:1,settleMs:400,sampleMs:700});
-          this.setupResult = await this.runtime.runSetupProcedure({ui:'default',config});
-          this.validation = this.runtime.getValidationMetrics();
-          if (!this.runtime.hasCalibration() || !this.validation) throw new Error('Calibration or validation failed');
-          if (this.options.maxValidationPx != null && !(this.validation.meanPx <= this.options.maxValidationPx)) throw new Error('Validation exceeded the configured error threshold; reload to retry.');
-          resolve();
+          config = this.sdk.defaultCalibrationConfig();
+          if (preset === 'quick') Object.assign(config,{points:5,repetitions:1,settleMs:400,sampleMs:700});
+          before = geometry();
+          window.addEventListener('resize',onResize);
+          document.addEventListener('fullscreenchange',onResize);
+          try {
+            result = await this.runtime.runSetupProcedure({ui:'default',config});
+          } finally {
+            window.removeEventListener('resize',onResize);
+            document.removeEventListener('fullscreenchange',onResize);
+          }
+          after = geometry();
+          changed ||= JSON.stringify(before)!==JSON.stringify(after);
+          verdict = evaluateCalibration(result,config,this.options,changed);
+          if (!this.runtime.hasCalibration()) verdict = {passed:false,issues:[...verdict.issues,'No fitted calibration']};
         } catch (error) {
-          this.close();
-          status.textContent = 'Eye-tracking setup failed: '+String(error)+'. Reload to retry. No experimental trials will run.';
-          button.remove(); document.body.append(overlay);
-          console.error(error); reject(error);
+          verdict = {passed:false,issues:[String(error)]};
+          after = geometry();
+          // Recreate the runtime after initialization/setup errors, not ordinary quality failures.
+          this.close(); this.runtime = null;
         }
+        this.attempts.push({attempt,preset,config,before,after,changed,result,...verdict});
+        if (verdict.passed) {
+          this.setupResult = result;
+          this.validation = this.runtime.getValidationMetrics();
+          this.acceptedGeometry = after;
+          this.qualityPassed = true;
+          overlay.remove(); resolve(); return;
+        }
+        document.body.append(overlay);
+        if (attempt >= this.options.maxAttempts) {
+          fail(new Error('Calibration did not meet quality requirements after '+attempt+' attempts')); return;
+        }
+        title.textContent = 'Please repeat calibration';
+        text.textContent = 'Keep your head steady, look directly at each target, and keep this browser window unchanged. The experiment cannot start until calibration passes.';
+        const mean = result?.validation?.meanPx;
+        status.textContent = 'Attempt '+attempt+'/'+this.options.maxAttempts+
+          (Number.isFinite(mean)?' · mean error '+mean.toFixed(1)+' px. ':' · ')+verdict.issues.join('; ');
+        button.textContent = 'Repeat calibration ('+this.options.retryPreset+')';
+        busy = false; button.disabled = false; abort.disabled = false;
       };
     });
   }
+  startTiming() {
+    if (!this.options.timingDiagnostics) return;
+    const t = this.timing, add = (array,item) => { if (array.length<t.limit) array.push(item); else t.truncated=true; };
+    const frame = stamp => {
+      if (!this.recording) return;
+      add(t.frames,{frameTimeMs:stamp,callbackTimeMs:performance.now()});
+      this.rafId = requestAnimationFrame(frame);
+    };
+    if (typeof requestAnimationFrame==='function') this.rafId = requestAnimationFrame(frame);
+    const videoFrame = (stamp,m) => {
+      if (!this.recording) return;
+      add(t.videoFrames,{frameTimeMs:stamp,callbackTimeMs:performance.now(),mediaTimestampMs:m.mediaTime*1000,presentedFrames:m.presentedFrames,captureTimeMs:m.captureTime??null,expectedDisplayTimeMs:m.expectedDisplayTime??null});
+      this.rvfcId=this.video.requestVideoFrameCallback(videoFrame);
+    };
+    if (this.video?.requestVideoFrameCallback) this.rvfcId=this.video.requestVideoFrameCallback(videoFrame);
+    if (typeof PerformanceObserver !== 'undefined' && PerformanceObserver.supportedEntryTypes?.includes('longtask')) {
+      this.observer = new PerformanceObserver(list => {for(const e of list.getEntries()) add(t.longTasks,{startTimeMs:e.startTime,durationMs:e.duration});});
+      this.observer.observe({entryTypes:['longtask']});
+    }
+    this.geometryListener=()=>add(t.geometryChanges,{timeMs:performance.now(),...geometry()});
+    window.addEventListener?.('resize',this.geometryListener);
+    document.addEventListener?.('fullscreenchange',this.geometryListener);
+  }
+  stopTiming() {
+    if (this.rafId!=null) cancelAnimationFrame(this.rafId);
+    if (this.rvfcId!=null) this.video?.cancelVideoFrameCallback?.(this.rvfcId);
+    this.observer?.disconnect();
+    if (this.geometryListener) {
+      window.removeEventListener('resize',this.geometryListener);
+      document.removeEventListener?.('fullscreenchange',this.geometryListener);
+    }
+  }
   start() {
-    if (!this.runtime?.hasCalibration()) throw new Error('Calibrate before recording');
+    if (!this.qualityPassed || !this.runtime?.hasCalibration()) throw new Error('Pass calibration before recording');
+    if (JSON.stringify(this.acceptedGeometry)!==JSON.stringify(geometry())) throw new Error('Viewport changed after validation');
     this.runtime.clearMessages();
     this.runtime.setRecordingState(true);
     this.recording = true;
     this.runtime.sendMessage('RECORDING_START');
+    this.startTiming();
   }
   marker(component, id, phase, frameTime=null) {
     const timestamp = now();
-    const marker = {id,phase,title:component.options.title ?? '',timestamp,performanceMs:timestamp-performance.timeOrigin,frameTimeMs:frameTime};
+    const marker = {id,phase,title:component.options.title ?? '',timestamp,performanceMs:timestamp-performance.timeOrigin,frameTimeMs:frameTime,frameEpochMs:Number.isFinite(frameTime)?performance.timeOrigin+frameTime:null,callbackDelayMs:Number.isFinite(frameTime)?timestamp-performance.timeOrigin-frameTime:null};
     if (phase === 'show') {
       const target = component.options.el?.querySelector?.('[data-oet-target]') ?? document.querySelector('[data-labjs-section="main"] [data-oet-target]');
       if (target) {
@@ -139,12 +239,19 @@ export class OpenEyeTrackLabAdapter {
         this.runtime.setTrial(id);
         this.marker(component,id,'run');
       });
+      component.on('render', frameTime => {
+        if (this.recording && id) {
+          const p=performance.now();
+          this.timing.renderEvents ??= [];
+          this.timing.renderEvents.push({id,frameTimeMs:frameTime,callbackTimeMs:p,callbackDelayMs:p-frameTime});
+        }
+      });
       component.on('show', frameTime => {
         if (this.recording && id) this.marker(component,id,'show',frameTime);
       });
-      component.on('end', () => {
+      component.on('end', frameTime => {
         if (!this.recording || !id) return;
-        this.marker(component,id,'end');
+        this.marker(component,id,'end',frameTime);
         this.runtime.setTrial(null);
         id = null;
       });
@@ -157,15 +264,21 @@ export class OpenEyeTrackLabAdapter {
       this.runtime.sendMessage('RECORDING_END');
       this.runtime.stopRecording();
       this.recording = false;
+      this.stopTiming();
       await this.runtime.drain();
       const samples = this.runtime.getRecordingData();
       const messages = this.runtime.getMessages();
-      const metadata = {adapterVersion:ADAPTER_VERSION,sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
+      const metadata = {adapterVersion:ADAPTER_VERSION,sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationGate:{maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
       this.result = {metadata,samples,messages,markers:this.markers};
       // Commit before root completion, so native lab.js transmit / JATOS
       // export sees gaze records in the same data array as behavioural rows.
       const commit = (kind, index, payload) => store.commit({oet_record_type:kind,oet_session_id:this.sessionId,oet_chunk_index:index,oet_payload:JSON.stringify(payload)});
       commit('metadata',0,metadata);
+      commit('timing_info',0,{limit:this.timing.limit,truncated:!!this.timing.truncated,geometryChanges:this.timing.geometryChanges,renderEvents:this.timing.renderEvents??[]});
+      for (const key of ['frames','videoFrames','longTasks']) {
+        const items=this.timing[key];
+        for(let i=0;i<items.length;i+=this.options.chunkSize) commit('timing_'+key,i/this.options.chunkSize,items.slice(i,i+this.options.chunkSize));
+      }
       for (const [kind,items] of [['samples',samples],['messages',messages],['markers',this.markers]]) {
         for (let i=0;i<items.length;i+=this.options.chunkSize) commit(kind,i/this.options.chunkSize,items.slice(i,i+this.options.chunkSize));
       }
@@ -178,6 +291,7 @@ export class OpenEyeTrackLabAdapter {
   sendMessage(text) { if (this.recording) this.runtime.sendMessage(String(text)); }
   close() {
     this.recording = false;
+    this.stopTiming();
     this.runtime?.close();
     this.video?.remove();
     if (this.workerBlob) URL.revokeObjectURL(this.workerBlob);
