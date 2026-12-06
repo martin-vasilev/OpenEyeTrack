@@ -223,7 +223,11 @@ export class OpenEyeTrackLabAdapter {
             this.start();
             await component.end('eye-tracking setup complete');
           } catch (error) {
-            // The setup UI displays a blocking error and closes the camera.
+            // Do not advance the setup screen or leave the camera running.
+            this.close();
+            const notice = node('div','Eye-tracking session stopped: '+String(error)+'. No trials will run. You may close this page.');
+            notice.style.cssText='position:fixed;bottom:0;left:0;right:0;z-index:2147483647;padding:20px;background:white;color:#172033;text-align:center;font:16px system-ui;';
+            document.body.append(notice);
             console.error('OpenEyeTrack setup aborted',error);
           }
         });
@@ -240,10 +244,11 @@ export class OpenEyeTrackLabAdapter {
         this.marker(component,id,'run');
       });
       component.on('render', frameTime => {
-        if (this.recording && id) {
+        if (this.recording && id && this.options.timingDiagnostics) {
           const p=performance.now();
           this.timing.renderEvents ??= [];
-          this.timing.renderEvents.push({id,frameTimeMs:frameTime,callbackTimeMs:p,callbackDelayMs:p-frameTime});
+          if(this.timing.renderEvents.length<this.timing.limit) this.timing.renderEvents.push({id,frameTimeMs:frameTime,callbackTimeMs:p,callbackDelayMs:p-frameTime});
+          else this.timing.truncated=true;
         }
       });
       component.on('show', frameTime => {
