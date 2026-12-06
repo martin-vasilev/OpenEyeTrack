@@ -1,0 +1,29 @@
+# OpenEyeTrack for lab.js — Builder preview 0.1.0
+
+Tested API baseline: OpenEyeTrack SDK 0.3.0 / Experiment API v1, lab.js 20.2.4. The original programmatic pilot remains at /integrations/labjs/. This new integration is a separate browser-test candidate, not a production release.
+
+## Import and run
+
+1. Deploy the integration branch using the Pages workflow (new run, not a rerun of an old SHA). It executes `node integrations/labjs/adapter.test.mjs` before publication.
+2. Download [openeyetrack-example.study.json](https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/openeyetrack-example.study.json) (save the JSON file, not the HTML page).
+3. Open https://builder.lab.js.org/ and load the study file. It contains a root Sequence, an instructions Screen, a five-row Loop with an editable target Screen, and a completion Screen.
+4. Run Preview. Click Start camera and calibration. Follow the quick calibration and validation, then press Space and follow the five targets. For research, configure a proper validation criterion and use full calibration; the default quick preset is for integration smoke testing.
+5. Inspect the lab.js data preview or export its ordinary CSV/JSON. Confirm 5 marked behavioral screen rows, 15 lifecycle markers (run/show/end), 17 SDK messages (including recording start/end), sample chunks and a summary. Note: Preview uses a debug/local workflow, not a remote participant-data server.
+
+The adapter is imported from the versioned development website in the root's after:prepare script. The root before:run script runs setup and begins recording; the root end script finalizes it and commits data before normal study completion. Selected leaf screens begin with `ET:` in their title. The adapter visits actual prepared loop clones and adds handlers automatically; each presentation gets a unique ID in both lab.js behavioral rows and OpenEyeTrack samples/messages. You can edit the Loop's trial table or replace the marked Screen with your own HTML or canvas Screen. No script is needed on each trial. The initial version supports ordinary prepared sequential studies; dynamically created/tardy components and parallel marked screens are not supported.
+
+## Saving data automatically
+
+This adapter does not require participants to download a second gaze file. It commits the gaze and timing data to the same lab.js datastore used for behavioral records. Use your normal lab.js server export, e.g. the JATOS export on your own approved JATOS instance or the PHP export on a server you administer. Those exporters submit the datastore using their own native mechanisms. Configure and test the destination independently; GitHub Pages is static and cannot receive participant data. No upload endpoint, credentials or third-party collection service are hard-coded.
+
+Each eye-tracking record has `oet_record_type`, `oet_session_id`, `oet_chunk_index`, and `oet_payload` (JSON string). Record types: metadata, samples, messages, markers, summary. The default chunk size is 200 items. Filter by type and session, sort by chunk index, parse each payload and concatenate arrays. Behavioral rows contain `oet_component_id` and `oet_session_id`; gaze sample `trial` values match component IDs during marked screens. Unmarked periods can also contain gaze samples. Join using session/component IDs and use epoch timestamps for timing analysis; lifecycle tags are not calibrated acquisition times. The show event records the lab.js animation-frame timestamp and the actual target DOM rectangle when a data-oet-target element is present. Physical screen onset and webcam latency are not independently verified. The summary counts samples, messages and components and flags zero-sample recordings.
+
+The initial adapter flushes all gaze records at the end of the study. Chunking makes the records easier to process, but does not reduce peak recording memory or guarantee resumable upload. Interrupted/closed studies may lose gaze data; long sessions and server upload limits require additional testing. Native exporter submission and acknowledgement must be verified on a real host before collecting participant data. No raw webcam frames are stored by this adapter. Use a study-specific consent screen before enabling the camera and approved data storage/retention procedures.
+
+## Cross-origin troubleshooting
+
+The SDK asset base points at GitHub Pages. The adapter creates a same-origin blob module worker bootstrap to import the remote packaged worker. This is a candidate workaround and depends on CORS, CSP (including blob workers), MediaPipe/ORT loading and camera permissions in the actual Builder preview. If preview is blocked, export the study and serve as a top-level HTTPS page or localhost. For an alternative same-origin test, copy the complete SDK distribution into `openeyetrack/` inside the exported experiment and set `sdkBase: './openeyetrack/'` in the root configuration (and re-export). Keep all models, WASM and worker assets together. Do not use file://. Report browser console errors if setup fails; never continue silently with missing eye-tracking data.
+
+## Scope
+
+The existing pilot, gaze algorithms and Experiment API remain unchanged. The mock smoke test checks study JSON structure, script syntax, marker selection, unique IDs, chunk reconstruction and cleanup; it cannot certify actual browser, Builder, cross-domain worker, or server submission behavior. This preview is distributed on the development Pages deployment; it is not an immutable versioned release.
