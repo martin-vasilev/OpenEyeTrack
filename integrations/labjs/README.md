@@ -14,7 +14,7 @@ The adapter is imported from the versioned development website in the root's aft
 
 ## Calibration configuration
 
-In the Builder select the root sequence and edit its Parameters tab. No script editing is required in the supplied example.
+In the Builder select **OET: Setup** in the visible component tree and click the open-box icon (between the plug icon and the ellipsis). The panel is titled Template. It opens by default for this component and contains the four calibration parameters. The root is hidden in the lab.js 20.2.4 tree; the root hooks read the setup component's parameters, so no script editing is required in the supplied example.
 
 | Parameter | Accepted values |
 |---|---|
