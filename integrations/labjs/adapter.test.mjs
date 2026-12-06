@@ -10,6 +10,8 @@ for (const c of Object.values(study.components)) {
   for (const h of c.messageHandlers ?? []) new AsyncFunction(h.code);
 }
 assert.equal(study.components['2'].templateParameters.rows.length,5);
+assert.deepEqual(study.components.root.children,['1','5','2','4']);
+assert.equal(study.components['5'].title,'OET: Setup');
 const mk = (title,content) => ({
   options:{title,content,el:{querySelector:()=>null}},data:{},hooks:{},
   on(event,fn){(this.hooks[event]??=[]).push(fn);},
@@ -40,4 +42,14 @@ assert.deepEqual(records.filter(r=>r.oet_record_type==='samples').flatMap(r=>JSO
 assert.equal(JSON.parse(records.at(-1).oet_payload).componentCount,2);
 assert.equal(JSON.parse(records.at(-1).oet_payload).complete,true);
 assert.equal(adapter.recording,false);
-console.log('Builder structure, handler syntax, marker and datastore mock checks passed.');
+const setupAdapter = new OpenEyeTrackLabAdapter();
+const setupScreen = mk('OET: Setup');
+const calls = [];
+setupAdapter.setup = async () => calls.push('calibrate');
+setupAdapter.start = () => calls.push('start');
+setupScreen.end = async () => calls.push('advance');
+setupAdapter.attach(mk('root',[setupScreen]));
+await setupScreen.emit('show');
+await setupScreen.emit('show');
+assert.deepEqual(calls,['calibrate','start','advance']);
+console.log('Builder structure, handler syntax, marker, setup and datastore mock checks passed.');
