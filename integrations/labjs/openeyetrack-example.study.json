@@ -1,0 +1,182 @@
+{
+  "version": [
+    20,
+    2,
+    4
+  ],
+  "components": {
+    "1": {
+      "id": "1",
+      "type": "lab.html.Screen",
+      "title": "Instructions",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "continue",
+          "event": "keypress",
+          "target": "",
+          "filter": "Space"
+        }
+      ],
+      "messageHandlers": [],
+      "content": "<main class=\"content-vertical-center content-horizontal-center\"><div><h2>Follow the targets</h2><p>Look at each target until it moves. Press Space to begin.</p></div></main>"
+    },
+    "2": {
+      "id": "2",
+      "type": "lab.flow.Loop",
+      "title": "Target trials",
+      "children": [
+        "3"
+      ],
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "sample": {
+        "mode": "sequential"
+      },
+      "templateParameters": {
+        "columns": [
+          {
+            "name": "trial_id",
+            "type": "string"
+          },
+          {
+            "name": "x",
+            "type": "number"
+          },
+          {
+            "name": "y",
+            "type": "number"
+          }
+        ],
+        "rows": [
+          [
+            "trial-1",
+            "50",
+            "50"
+          ],
+          [
+            "trial-2",
+            "16",
+            "18"
+          ],
+          [
+            "trial-3",
+            "84",
+            "18"
+          ],
+          [
+            "trial-4",
+            "16",
+            "82"
+          ],
+          [
+            "trial-5",
+            "84",
+            "82"
+          ]
+        ]
+      }
+    },
+    "3": {
+      "id": "3",
+      "type": "lab.html.Screen",
+      "title": "ET: Target",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "content": "<div data-oet-target class=\"oet-target\" style=\"left:${ parameters.x }%;top:${ parameters.y }%\"></div>",
+      "timeout": "3000"
+    },
+    "4": {
+      "id": "4",
+      "type": "lab.html.Screen",
+      "title": "Completion",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "content": "<main class=\"content-vertical-center content-horizontal-center\"><div><h2>Finished</h2><p>The experiment will now close the camera and save its records.</p></div></main>",
+      "timeout": "1000"
+    },
+    "root": {
+      "id": "root",
+      "type": "lab.flow.Sequence",
+      "title": "root",
+      "children": [
+        "1",
+        "2",
+        "4"
+      ],
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "plugins": [
+        {
+          "type": "lab.plugins.Metadata"
+        }
+      ],
+      "metadata": {
+        "title": "OpenEyeTrack – five-target example",
+        "description": "Builder-native eye-tracking example with automatic component markers and gaze data in the lab.js datastore. Demonstration only; add study-specific consent before collecting participant data.",
+        "repository": "https://github.com/martin-vasilev/OpenEyeTrack",
+        "contributors": "OpenEyeTrack"
+      },
+      "messageHandlers": [
+        {
+          "title": "OpenEyeTrack: load and attach",
+          "message": "after:prepare",
+          "code": "const { OpenEyeTrackLabAdapter } = await import('https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/adapter.mjs');\nthis.oet = new OpenEyeTrackLabAdapter({\n  preset: 'quick', // Change to 'full' for a longer calibration\n  titlePrefix: 'ET:',\n  // maxValidationPx: 100, // Example only; choose a study-specific criterion\n  // sdkBase: './openeyetrack/', // If SDK assets are bundled locally\n});\nthis.oet.attach(this);"
+        },
+        {
+          "title": "OpenEyeTrack: calibrate and record",
+          "message": "before:run",
+          "code": "await this.oet.setup();\nthis.oet.start();"
+        },
+        {
+          "title": "OpenEyeTrack: save and close",
+          "message": "end",
+          "code": "await this.oet.finish(this.options.datastore);"
+        }
+      ]
+    }
+  },
+  "files": {
+    "files": {
+      "index.html": {
+        "content": "data:text/html,%3C!doctype%20html%3E%0A%3Chtml%20lang%3D%22en%22%3E%3Chead%3E%3Cmeta%20charset%3D%22utf-8%22%3E%3Cmeta%20name%3D%22viewport%22%20content%3D%22width%3Ddevice-width%2C%20initial-scale%3D1%22%3E%3Ctitle%3EOpenEyeTrack%20lab.js%20experiment%3C%2Ftitle%3E%0A%24%7B%20header%20%7D%0A%3C%2Fhead%3E%3Cbody%3E%3Cdiv%20class%3D%22container%20fullscreen%22%20data-labjs-section%3D%22main%22%3E%3Cmain%20class%3D%22content-vertical-center%20content-horizontal-center%22%3E%3Cp%3ELoading%20experiment%E2%80%A6%3C%2Fp%3E%3C%2Fmain%3E%3C%2Fdiv%3E%3C%2Fbody%3E%3C%2Fhtml%3E",
+        "source": "library"
+      },
+      "style.css": {
+        "content": "data:text/css,body%20%7B%20background%3A%20%23f4f6f8%3B%20color%3A%20%23172033%3B%20%7D%20.oet-target%20%7B%20position%3A%20fixed%3B%20width%3A%2034px%3B%20height%3A%2034px%3B%20transform%3A%20translate(-50%25%2C-50%25)%3B%20border%3A%203px%20solid%20%23172033%3B%20border-radius%3A%2050%25%3B%20background%3A%20white%3B%20display%3A%20grid%3B%20place-items%3A%20center%3B%20box-sizing%3A%20border-box%3B%20%7D%20.oet-target%3A%3Aafter%20%7B%20content%3A%20''%3B%20width%3A%208px%3B%20height%3A%208px%3B%20background%3A%20%23172033%3B%20border-radius%3A%2050%25%3B%20%7D",
+        "source": "library"
+      }
+    },
+    "bundledFiles": {
+      "lib/lab.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.js.map": {
+        "type": "text/plain"
+      },
+      "lib/lab.fallback.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.legacy.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.legacy.js.map": {
+        "type": "text/plain"
+      },
+      "lib/lab.css": {
+        "type": "text/css"
+      },
+      "lib/loading.svg": {
+        "type": "image/svg+xml"
+      }
+    }
+  }
+}
