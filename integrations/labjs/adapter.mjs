@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.3.2 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.4.0 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.3.2';
+export const ADAPTER_VERSION = '0.4.0';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -34,6 +34,60 @@ export function calibrationProtocolForAttempt(options, attempt) {
     return resolveCalibrationProtocol(order[Math.min(order.indexOf(initial.preset)+attempt-1,2)]);
   }
   return resolveCalibrationProtocol(retry,options.customCalibration);
+}
+export const RECORDING_PROFILES = Object.freeze(['standard','extended','diagnostic']);
+const STANDARD_FIELDS = new Set([
+  'timestamp','mediaTimestampMs','frameId','gazeXRaw','gazeYRaw','gazeX','gazeY',
+  'gazeConfidence','gazeOutlier','gazeRawDeviationPx','eyeConfidence',
+  'headPoseDistanceFromCalibration','trial','event','calibrationRun','calibrationId'
+]);
+const EXTENDED_FIELDS = new Set([...STANDARD_FIELDS,
+  'pupilLeft','pupilRight','headX','headY','headZ','headYaw','headPitch','headRoll',
+  'elgLeftRelX','elgLeftRelY','elgRightRelX','elgRightRelY','elgLeftConfidence','elgRightConfidence',
+  'elgLeftRelXRaw','elgLeftRelYRaw','elgRightRelXRaw','elgRightRelYRaw','elgBinocularReliability'
+]);
+const isCalibrationField = key => /^(calibration|validation)/.test(key);
+const isHoistable = key => isCalibrationField(key) && !['calibrationId','calibrationRun'].includes(key);
+const isGazeCoordinate = key => ['gazeX','gazeY','gazeXRaw','gazeYRaw','gazeRawDeviationPx'].includes(key);
+const hasValue = (row,key) => Object.hasOwn(row,key) && row[key]!==undefined;
+export function prepareSampleExport(samples,options={}) {
+  const {recordingProfile='standard',compactData=true,gazeDecimalPlaces=-1}=options;
+  if (!RECORDING_PROFILES.includes(recordingProfile)) throw new Error('Invalid recordingProfile');
+  if (typeof compactData!=='boolean') throw new Error('compactData must be Boolean');
+  if (!Number.isInteger(gazeDecimalPlaces)||gazeDecimalPlaces < -1||gazeDecimalPlaces>10) throw new Error('gazeDecimalPlaces must be -1 or an integer from 0 to 10');
+  const allKeys=[...new Set(samples.flatMap(row=>Object.keys(row).filter(k=>hasValue(row,k))))];
+  const fields=recordingProfile==='diagnostic'?null:recordingProfile==='extended'?EXTENDED_FIELDS:STANDARD_FIELDS;
+  const selected=allKeys.filter(key=>!fields||fields.has(key)||isCalibrationField(key));
+  // Only hoist a field when it is present and identical across EVERY sample.
+  // Variable calibration data (e.g. after recalibration) remain per-sample.
+  const constants=Object.fromEntries(selected.filter(key=>isHoistable(key)&&samples.length&&
+    samples.every(row=>hasValue(row,key)&&Object.is(row[key],samples[0][key])))
+    .map(key=>[key,samples[0][key]]));
+  const columns=selected.filter(key=>!Object.hasOwn(constants,key));
+  const omittedFields=allKeys.filter(key=>!selected.includes(key));
+  const value=(row,key)=>{
+    const v=row[key];
+    return gazeDecimalPlaces>=0&&isGazeCoordinate(key)&&typeof v==='number'&&Number.isFinite(v)
+      ? Number(v.toFixed(gazeDecimalPlaces)):v;
+  };
+  const encode=chunk=>{
+    if (!compactData) return chunk.map(row=>Object.fromEntries(columns.filter(k=>hasValue(row,k)).map(k=>[k,value(row,k)])));
+    const missing=[];
+    const rows=chunk.map((row,i)=>columns.map((key,j)=>{
+      if(!hasValue(row,key)){missing.push([i,j]);return null;}
+      return value(row,key);
+    }));
+    return {columns,rows,...(missing.length?{missing}:{})};
+  };
+  return {schema:{version:2,format:compactData?'table':'objects',recordingProfile,
+    gazeDecimalPlaces,columns,constants,omittedFields},encode};
+}
+export function decodeSampleChunk(payload,constants={}) {
+  if (Array.isArray(payload)) return payload.map(row=>({...constants,...row}));
+  const {columns,rows,missing=[]}=payload;
+  const result=rows.map(row=>({...constants,...Object.fromEntries(columns.map((k,i)=>[k,row[i]]))}));
+  for(const [i,j] of missing) delete result[i][columns[j]];
+  return result;
 }
 const DEFAULT_BASE = 'https://martin-vasilev.github.io/OpenEyeTrack/sdk/0.3.0/';
 const now = () => performance.timeOrigin + performance.now();
@@ -82,7 +136,9 @@ function node(tag, text) {
 }
 export class OpenEyeTrackLabAdapter {
   constructor(options = {}) {
-    this.options = {sdkBase: DEFAULT_BASE, preset:'full', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, calibrationQualityGate:true, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'progressive', customCalibration:undefined, timingDiagnostics:true, ...options};
+    this.options = {sdkBase: DEFAULT_BASE, preset:'full', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, calibrationQualityGate:true, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'progressive', customCalibration:undefined, recordingProfile:'standard', compactData:true, gazeDecimalPlaces:-1, timingDiagnostics:options.recordingProfile==='diagnostic', ...options};
+    prepareSampleExport([],this.options);
+    if (typeof this.options.timingDiagnostics!=='boolean') throw new Error('timingDiagnostics must be Boolean');
     if (typeof this.options.calibrationQualityGate !== 'boolean') throw new Error('calibrationQualityGate must be true or false');
     if (!Number.isInteger(this.options.chunkSize) || this.options.chunkSize < 1) throw new Error('Invalid chunkSize');
     for (const key of ['maxValidationPx','maxPointErrorPx','maxPrecisionPx','maxDataLoss']) {
@@ -122,7 +178,7 @@ export class OpenEyeTrackLabAdapter {
     video.autoplay = true; video.muted = true; video.playsInline = true;
     video.style.cssText = 'position:fixed;left:-10000px;top:0;width:240px;height:180px;pointer-events:none;';
     document.body.append(video);
-    this.runtime = new sdk.OpenEyeTrackRuntime({video,assetBaseUrl:base.href,assets});
+    this.runtime = new sdk.OpenEyeTrackRuntime({video,assetBaseUrl:base.href,assets,recordDiagnostics:this.options.recordingProfile==='diagnostic'});
     window.addEventListener('pagehide',this.pagehide);
   }
   async setup() {
@@ -204,8 +260,11 @@ export class OpenEyeTrackLabAdapter {
     });
   }
   startTiming() {
-    if (!this.options.timingDiagnostics) return;
     const t = this.timing, add = (array,item) => { if (array.length<t.limit) array.push(item); else t.truncated=true; };
+    this.geometryListener=()=>add(t.geometryChanges,{timeMs:performance.now(),...geometry()});
+    window.addEventListener?.('resize',this.geometryListener);
+    document.addEventListener?.('fullscreenchange',this.geometryListener);
+    if (!this.options.timingDiagnostics) return;
     const frame = stamp => {
       if (!this.recording) return;
       add(t.frames,{frameTimeMs:stamp,callbackTimeMs:performance.now()});
@@ -222,9 +281,7 @@ export class OpenEyeTrackLabAdapter {
       this.observer = new PerformanceObserver(list => {for(const e of list.getEntries()) add(t.longTasks,{startTimeMs:e.startTime,durationMs:e.duration});});
       this.observer.observe({entryTypes:['longtask']});
     }
-    this.geometryListener=()=>add(t.geometryChanges,{timeMs:performance.now(),...geometry()});
-    window.addEventListener?.('resize',this.geometryListener);
-    document.addEventListener?.('fullscreenchange',this.geometryListener);
+
   }
   stopTiming() {
     if (this.rafId!=null) cancelAnimationFrame(this.rafId);
@@ -308,7 +365,7 @@ export class OpenEyeTrackLabAdapter {
         this.marker(component,id,'run');
       });
       component.on('render', frameTime => {
-        if (this.recording && id && this.options.timingDiagnostics) {
+        if (this.recording && id) {
           const p=performance.now();
           this.timing.renderEvents ??= [];
           if(this.timing.renderEvents.length<this.timing.limit) this.timing.renderEvents.push({id,frameTimeMs:frameTime,callbackTimeMs:p,callbackDelayMs:p-frameTime});
@@ -337,18 +394,20 @@ export class OpenEyeTrackLabAdapter {
       await this.runtime.drain();
       const samples = this.runtime.getRecordingData();
       const messages = this.runtime.getMessages();
-      const metadata = {adapterVersion:ADAPTER_VERSION,sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
+      const sampleExport=prepareSampleExport(samples,this.options);
+      const metadata = {adapterVersion:ADAPTER_VERSION,sampleSchema:sampleExport.schema,recordingSettings:{recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
       this.result = {metadata,samples,messages,markers:this.markers};
       // Commit before root completion, so native lab.js transmit / JATOS
       // export sees gaze records in the same data array as behavioural rows.
       const commit = (kind, index, payload) => store.commit({oet_record_type:kind,oet_session_id:this.sessionId,oet_chunk_index:index,oet_payload:JSON.stringify(payload)});
       commit('metadata',0,metadata);
-      commit('timing_info',0,{limit:this.timing.limit,truncated:!!this.timing.truncated,geometryChanges:this.timing.geometryChanges,renderEvents:this.timing.renderEvents??[]});
+      commit('timing_info',0,{diagnosticsEnabled:this.options.timingDiagnostics,limit:this.timing.limit,truncated:!!this.timing.truncated,geometryChanges:this.timing.geometryChanges,renderEvents:this.timing.renderEvents??[]});
       for (const key of ['frames','videoFrames','longTasks']) {
         const items=this.timing[key];
         for(let i=0;i<items.length;i+=this.options.chunkSize) commit('timing_'+key,i/this.options.chunkSize,items.slice(i,i+this.options.chunkSize));
       }
-      for (const [kind,items] of [['samples',samples],['messages',messages],['markers',this.markers]]) {
+      for (let i=0;i<samples.length;i+=this.options.chunkSize) commit('samples',i/this.options.chunkSize,sampleExport.encode(samples.slice(i,i+this.options.chunkSize)));
+      for (const [kind,items] of [['messages',messages],['markers',this.markers]]) {
         for (let i=0;i<items.length;i+=this.options.chunkSize) commit(kind,i/this.options.chunkSize,items.slice(i,i+this.options.chunkSize));
       }
       commit('summary',0,{sampleCount:samples.length,messageCount:messages.length,markerCount:this.markers.length,componentCount:this.counter,complete:samples.length>0});
