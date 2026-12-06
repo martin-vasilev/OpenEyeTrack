@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {OpenEyeTrackLabAdapter,evaluateCalibration,decideCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
+import {OpenEyeTrackLabAdapter,prepareSampleExport,decodeSampleChunk,evaluateCalibration,decideCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
 
 const study = JSON.parse(readFileSync(new URL('./openeyetrack-example.study.json',import.meta.url),'utf8'));
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
@@ -17,7 +17,7 @@ assert.equal(study.components.root.parameters.length,0);
 assert.equal(study.components['5']._tab,'Parameters');
 const initScript=study.components.root.messageHandlers.find(h=>h.message==='after:prepare').code;
 const mockInit= new AsyncFunction('OpenEyeTrackLabAdapter',initScript.replace(/^const \{ OpenEyeTrackLabAdapter \} = await import\([^\n]+\);\s*/,''));
-const fakeRoot={options:{content:[{options:{title:'OET: Setup'},parameters:{calibrationPreset:'custom',calibrationPoints:25,calibrationRuns:4,calibrationRetry:'same',calibrationQualityGate:false,maxValidationPx:150,maxPointErrorPx:300,maxPrecisionPx:30,maxDataLoss:0.25,maxAttempts:4}}]}};
+const fakeRoot={options:{content:[{options:{title:'OET: Setup'},parameters:{calibrationPreset:'custom',calibrationPoints:25,calibrationRuns:4,calibrationRetry:'same',calibrationQualityGate:false,maxValidationPx:150,maxPointErrorPx:300,maxPrecisionPx:30,maxDataLoss:0.25,maxAttempts:4,recordingProfile:'diagnostic',compactData:false,timingDiagnostics:true,gazeDecimalPlaces:2}}]}};
 class MockAdapter { constructor(options){this.options=options;} attach(root){this.root=root;} }
 await mockInit.call(fakeRoot,MockAdapter);
 assert.equal(fakeRoot.oet.options.preset,'custom');
@@ -29,6 +29,10 @@ assert.equal(fakeRoot.oet.options.maxPointErrorPx,300);
 assert.equal(fakeRoot.oet.options.maxPrecisionPx,30);
 assert.equal(fakeRoot.oet.options.maxDataLoss,0.25);
 assert.equal(fakeRoot.oet.options.maxAttempts,4);
+assert.equal(fakeRoot.oet.options.recordingProfile,'diagnostic');
+assert.equal(fakeRoot.oet.options.compactData,false);
+assert.equal(fakeRoot.oet.options.timingDiagnostics,true);
+assert.equal(fakeRoot.oet.options.gazeDecimalPlaces,2);
 assert.equal(fakeRoot.oet.root,fakeRoot);
 const mk = (title,content) => ({
   options:{title,content,el:{querySelector:()=>null}},data:{},hooks:{},
@@ -58,7 +62,11 @@ assert.notEqual(a.data.oet_component_id,b.data.oet_component_id);
 assert.equal(skip.data.oet_component_id,undefined);
 await adapter.finish({commit:r=>records.push(r)});
 assert.equal(records.filter(r=>r.oet_record_type==='samples').length,2);
-assert.deepEqual(records.filter(r=>r.oet_record_type==='samples').flatMap(r=>JSON.parse(r.oet_payload)),samples);
+const exportedMeta=JSON.parse(records.find(r=>r.oet_record_type==='metadata').oet_payload);
+assert.equal(exportedMeta.sampleSchema.version,2);
+assert.equal(exportedMeta.sampleSchema.format,'table');
+assert.deepEqual(records.filter(r=>r.oet_record_type==='samples').flatMap(r=>decodeSampleChunk(JSON.parse(r.oet_payload),exportedMeta.sampleSchema.constants)),samples);
+assert.equal(exportedMeta.recordingSettings.timingDiagnostics,false);
 assert.equal(JSON.parse(records.at(-1).oet_payload).componentCount,2);
 assert.equal(JSON.parse(records.at(-1).oet_payload).complete,true);
 assert.equal(adapter.recording,false);
@@ -132,7 +140,12 @@ for (const name of ['pro-anti-saccade','provo-large-print-reading','scene-viewin
   }
   visit('root');
   assert.equal(seen.size,Object.keys(s.components).length);
-  assert.equal(s.components['5'].parameters.length,10);
+  assert.equal(s.components['5'].parameters.length,14);
+  for(const [key,value,type] of [['recordingProfile','standard','string'],['compactData','true','boolean'],['timingDiagnostics','false','boolean'],['gazeDecimalPlaces','-1','number']]) {
+    const p=s.components['5'].parameters.find(p=>p.name===key);
+    assert.deepEqual([p?.value,p?.type],[value,type]);
+    assert.ok(s.components.root.messageHandlers[0].code.includes('calibration.'+key));
+  }
   const gateParameter=s.components['5'].parameters.find(p=>p.name==='calibrationQualityGate');
   assert.equal(gateParameter?.type,'boolean');
   assert.equal(gateParameter?.value,'true');
@@ -201,3 +214,50 @@ assert.equal(decideCalibration({validation:{...validation,pointResults:[]}},conf
 assert.throws(()=>new OpenEyeTrackLabAdapter({calibrationQualityGate:'false'}),/must be true or false/);
 assert.equal(new OpenEyeTrackLabAdapter().options.calibrationQualityGate,true);
 console.log('Quality gate on/off, bypass auditing and setup integrity checks passed.');
+
+const exampleSamples=[
+  {timestamp:1000.123456,gazeX:123.456789,gazeXRaw:null,calibrationId:'A',calibrationRun:1,calibrationPoints:13,validationMeanPx:85.123456,headX:.5,pupilLeft:.03,elgLeftRelX:.4,pipelineTotalMs:11},
+  {timestamp:1033.123456,gazeX:456.123456,calibrationId:'A',calibrationRun:1,calibrationPoints:13,validationMeanPx:85.123456,headX:.51,pupilLeft:.04,elgLeftRelX:.41,pipelineTotalMs:12}
+];
+for(const compactData of [true,false]){
+  const p=prepareSampleExport(exampleSamples,{recordingProfile:'diagnostic',compactData});
+  assert.deepEqual(p.schema.constants,{calibrationPoints:13,validationMeanPx:85.123456});
+  assert.ok(p.schema.columns.includes('calibrationId'));
+  assert.ok(!p.schema.columns.includes('calibrationPoints'));
+  assert.deepEqual(decodeSampleChunk(JSON.parse(JSON.stringify(p.encode(exampleSamples))),p.schema.constants),exampleSamples);
+}
+const changedSamples=[exampleSamples[0],{...exampleSamples[1],calibrationPoints:9,calibrationRun:2,calibrationId:'B'}];
+const changedExport=prepareSampleExport(changedSamples,{recordingProfile:'diagnostic'});
+assert.ok(!Object.hasOwn(changedExport.schema.constants,'calibrationPoints'));
+assert.deepEqual(decodeSampleChunk(changedExport.encode(changedSamples),changedExport.schema.constants),changedSamples);
+const standard=prepareSampleExport(exampleSamples);
+assert.ok(standard.schema.omittedFields.includes('headX'));
+assert.ok(standard.schema.omittedFields.includes('pipelineTotalMs'));
+assert.ok(standard.schema.columns.includes('timestamp'));
+const extended=prepareSampleExport(exampleSamples,{recordingProfile:'extended'});
+assert.ok(extended.schema.columns.includes('headX'));
+assert.ok(extended.schema.columns.includes('pupilLeft'));
+assert.ok(extended.schema.columns.includes('elgLeftRelX'));
+assert.ok(!extended.schema.columns.includes('pipelineTotalMs'));
+const rounded=prepareSampleExport(exampleSamples,{recordingProfile:'diagnostic',gazeDecimalPlaces:2});
+const roundTrip=decodeSampleChunk(rounded.encode(exampleSamples),rounded.schema.constants);
+assert.equal(roundTrip[0].gazeX,123.46);
+assert.equal(roundTrip[0].timestamp,1000.123456);
+assert.equal(roundTrip[0].gazeXRaw,null);
+assert.ok(!Object.hasOwn(roundTrip[1],'gazeXRaw'));
+assert.equal(roundTrip[0].validationMeanPx,85.123456);
+assert.throws(()=>prepareSampleExport([],{recordingProfile:'bad'}),/Invalid recordingProfile/);
+assert.throws(()=>prepareSampleExport([],{gazeDecimalPlaces:11}),/gazeDecimalPlaces/);
+assert.throws(()=>prepareSampleExport([],{compactData:'false'}),/Boolean/);
+assert.equal(new OpenEyeTrackLabAdapter().options.timingDiagnostics,false);
+assert.equal(new OpenEyeTrackLabAdapter({recordingProfile:'diagnostic'}).options.timingDiagnostics,true);
+assert.equal(new OpenEyeTrackLabAdapter({recordingProfile:'diagnostic',timingDiagnostics:false}).options.timingDiagnostics,false);
+const geometryAdapter=new OpenEyeTrackLabAdapter({timingDiagnostics:false});
+let resizeCallback;
+globalThis.window={addEventListener:(type,cb)=>{if(type==='resize')resizeCallback=cb;},removeEventListener(){}};
+geometryAdapter.startTiming();
+resizeCallback();
+assert.equal(geometryAdapter.timing.geometryChanges.length,1);
+assert.equal(geometryAdapter.timing.frames.length,0);
+geometryAdapter.stopTiming();
+console.log('Compact round-trip, constants, missing fields, profiles, rounding and geometry checks passed.');
