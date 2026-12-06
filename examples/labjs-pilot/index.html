@@ -34,12 +34,16 @@ const $ = id => document.getElementById(id);
 const status = message => { $('status').textContent = message; };
 const base = new URL('../../sdk/0.3.0/', location.href);
 const positions = [[50,50],[16,18],[84,18],[16,82],[84,82]];
-let tracker, result, store, busy = false;
-function saveJSON(value) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(value,null,2)], {type:'application/json'}));
+let tracker, result, store, behavioralCsv, busy = false;
+const PILOT_REVISION = '2';
+function saveFile(name, text, type) {
+  const blob = new Blob([text], {type});
+  if (!blob.size) throw new Error('Refusing to download empty '+name);
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
-  link.href = url; link.download = 'openeyetrack-labjs-pilot.json'; link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  link.href = url; link.download = name;
+  document.body.appendChild(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 try {
   if (!window.lab?.html?.Screen) throw new Error('lab.js library failed to load');
@@ -47,7 +51,7 @@ try {
   const manifest = await fetch(new URL('sdk-manifest.json',base)).then(r => {if(!r.ok) throw new Error('SDK manifest HTTP '+r.status); return r.json();});
   if (String(sdk.OPEN_EYE_TRACK_API_VERSION) !== '1' || String(manifest.experimentApiVersion) !== '1') throw new Error('Unexpected SDK API version');
   tracker = new sdk.OpenEyeTrackRuntime({video:$('camera'),assetBaseUrl:base.href});
-  status('SDK '+manifest.packageVersion+' / API v1; lab.js 20.2.4; crossOriginIsolated='+window.crossOriginIsolated);
+  status('Pilot revision '+PILOT_REVISION+' · SDK '+manifest.packageVersion+' / API v1; lab.js 20.2.4; crossOriginIsolated='+window.crossOriginIsolated);
   $('start').disabled = false;
   $('start').onclick = async () => {
     if (busy) return;
@@ -60,12 +64,11 @@ try {
       const setup = await tracker.runSetupProcedure({ui:'default',config});
       if (!tracker.hasCalibration()) throw new Error('No calibration');
       const validation = tracker.getValidationMetrics();
-      store = new lab.data.Store();
       const markers = [];
       const content = positions.map(([x,y],i) => {
         const id = 'trial-'+(i+1);
         const screen = new lab.html.Screen({
-          title:id, timeout:3000, datastore:store,
+          title:id, timeout:3000,
           content:'<div class="target" style="left:'+x+'%;top:'+y+'%"></div>',
           data:{trial_id:id,target_x_pct:x,target_y_pct:y}
         });
@@ -79,21 +82,30 @@ try {
         });
         return screen;
       });
-      const sequence = new lab.flow.Sequence({content,datastore:store});
+      const sequence = new lab.flow.Sequence({content});
       await sequence.prepare();
+      // lab.js 20.2.4 attaches the controller-managed datastore during preparation.
+      store = sequence.options.datastore;
       // Keep the camera element attached and playing while lab.js owns the display.
       $('stage').hidden = false;
       $('controls').style.position = 'absolute';
       $('controls').style.left = '-10000px';
       tracker.setRecordingState(true); tracker.sendMessage('LABJS_RECORDING_START');
-      const finished = sequence.waitFor('end');
+      const finished = sequence.waitFor('after:end');
       await sequence.run(); await finished;
       tracker.sendMessage('LABJS_RECORDING_END'); tracker.stopRecording(); await tracker.drain();
       const samples = tracker.getRecordingData();
       if (!samples.length) throw new Error('No gaze samples recorded');
-      result = {manifest,labjsVersion:'20.2.4',preset,setup,validation,markers,samples,messages:tracker.getMessages(),benchmark:sdk.summarizeRecordingBenchmark(samples),frameDiagnostics:tracker.getFrameDiagnostics(),environment:{origin:location.origin,sdkBase:base.href,crossOriginIsolated:window.crossOriginIsolated,viewport:[innerWidth,innerHeight],devicePixelRatio,userAgent:navigator.userAgent}};
-      status('Completed '+markers.filter(m=>m.event==='run').length+' lab.js trials; '+samples.length+' gaze samples; '+result.benchmark.effectiveHz.toFixed(2)+' Hz. Download both files.');
-      $('download').disabled = false; $('behavior').disabled = false;
+      // Wait for lab.js to finish frame-switch timing updates before exporting.
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const behavioralRows = store?.cleanData ?? [];
+      const trialRows = behavioralRows.filter(row => positions.some((_,i) => row.trial_id === 'trial-'+(i+1)));
+      const uniqueTrials = new Set(trialRows.map(row => row.trial_id));
+      behavioralCsv = store?.exportCsv() ?? '';
+      const behaviorOK = uniqueTrials.size === positions.length && behavioralCsv.trim().length > 0;
+      result = {pilotRevision:PILOT_REVISION,behavioralRows,behavioralTrialCount:uniqueTrials.size,manifest,labjsVersion:'20.2.4',preset,setup,validation,markers,samples,messages:tracker.getMessages(),benchmark:sdk.summarizeRecordingBenchmark(samples),frameDiagnostics:tracker.getFrameDiagnostics(),environment:{origin:location.origin,sdkBase:base.href,crossOriginIsolated:window.crossOriginIsolated,viewport:[innerWidth,innerHeight],devicePixelRatio,userAgent:navigator.userAgent}};
+      status('Completed '+markers.filter(m=>m.event==='run').length+' lab.js trials; '+samples.length+' gaze samples; '+result.benchmark.effectiveHz.toFixed(2)+' Hz; '+uniqueTrials.size+'/5 lab.js trial rows. '+(behaviorOK?'Download both files.':'Behavioural export incomplete; download JSON for diagnosis.'));
+      $('download').disabled = false; $('behavior').disabled = !behaviorOK;
     } catch (error) { status('Pilot failed: '+String(error)); console.error(error); }
     finally {
       $('stage').hidden = true; $('controls').style.position = ''; $('controls').style.left = '';
@@ -101,8 +113,8 @@ try {
       // A new runtime is required for another run; reload the page.
     }
   };
-  $('download').onclick = () => saveJSON(result);
-  $('behavior').onclick = () => store.download();
+  $('download').onclick = () => saveFile('openeyetrack-labjs-pilot.json',JSON.stringify(result,null,2),'application/json');
+  $('behavior').onclick = () => saveFile('openeyetrack-labjs-behavior.csv',behavioralCsv,'text/csv;charset=utf-8');
   window.addEventListener('pagehide',()=>tracker.close());
 } catch(error) { status('Initialisation failed: '+String(error)); console.error(error); }
 </script>
