@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.3.1 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.3.2 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.3.1';
+export const ADAPTER_VERSION = '0.3.2';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -56,6 +56,25 @@ export function evaluateCalibration(result, config, limits, changed=false) {
   if (changed) issues.push('Viewport or zoom changed during calibration');
   return {passed:issues.length===0,issues:[...new Set(issues)]};
 }
+// Disabling the gate bypasses quality thresholds, not setup integrity.
+export function decideCalibration(result,config,options,changed,hasCalibration) {
+  const quality = evaluateCalibration(result,config,options,changed);
+  const enabled = options.calibrationQualityGate !== false;
+  const blockingIssues = [];
+  if (!hasCalibration) blockingIssues.push('No fitted calibration');
+  const v = result?.validation;
+  if (!v || !Number.isFinite(v.meanPx) || v.meanPx < 0 ||
+      !Array.isArray(v.pointResults) ||
+      !v.pointResults.some(p=>Number.isFinite(p.accuracyPx) && p.accuracyPx>=0 && p.samplesValid>0)) {
+    blockingIssues.push('No usable validation result');
+  }
+  if (changed) blockingIssues.push('Viewport or zoom changed during calibration');
+  if (enabled) blockingIssues.push(...quality.issues);
+  const accepted = blockingIssues.length===0;
+  return {...quality,accepted,qualityGateEnabled:enabled,
+    qualityGateBypassed:accepted && !enabled && !quality.passed,
+    blockingIssues:[...new Set(blockingIssues)]};
+}
 function node(tag, text) {
   const el = document.createElement(tag);
   if (text) el.textContent = text;
@@ -63,7 +82,8 @@ function node(tag, text) {
 }
 export class OpenEyeTrackLabAdapter {
   constructor(options = {}) {
-    this.options = {sdkBase: DEFAULT_BASE, preset:'full', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'progressive', customCalibration:undefined, timingDiagnostics:true, ...options};
+    this.options = {sdkBase: DEFAULT_BASE, preset:'full', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, calibrationQualityGate:true, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'progressive', customCalibration:undefined, timingDiagnostics:true, ...options};
+    if (typeof this.options.calibrationQualityGate !== 'boolean') throw new Error('calibrationQualityGate must be true or false');
     if (!Number.isInteger(this.options.chunkSize) || this.options.chunkSize < 1) throw new Error('Invalid chunkSize');
     for (const key of ['maxValidationPx','maxPointErrorPx','maxPrecisionPx','maxDataLoss']) {
       if (!Number.isFinite(this.options[key]) || this.options[key] < 0) throw new Error('Invalid '+key);
@@ -153,20 +173,19 @@ export class OpenEyeTrackLabAdapter {
           }
           after = geometry();
           changed ||= JSON.stringify(before)!==JSON.stringify(after);
-          verdict = evaluateCalibration(result,config,this.options,changed);
-          if (!this.runtime.hasCalibration()) verdict = {passed:false,issues:[...verdict.issues,'No fitted calibration']};
+          verdict = decideCalibration(result,config,this.options,changed,this.runtime.hasCalibration());
         } catch (error) {
-          verdict = {passed:false,issues:[String(error)]};
+          verdict = {passed:false,accepted:false,qualityGateEnabled:this.options.calibrationQualityGate,qualityGateBypassed:false,issues:[String(error)],blockingIssues:[String(error)]};
           after = geometry();
           // Recreate the runtime after initialization/setup errors, not ordinary quality failures.
           this.close(); this.runtime = null;
         }
         this.attempts.push({attempt,preset,protocol,config,before,after,changed,result,...verdict});
-        if (verdict.passed) {
+        if (verdict.accepted) {
           this.setupResult = result;
           this.validation = this.runtime.getValidationMetrics();
           this.acceptedGeometry = after;
-          this.qualityPassed = true;
+          this.setupAccepted = true;
           overlay.remove(); resolve(); return;
         }
         document.body.append(overlay);
@@ -177,7 +196,7 @@ export class OpenEyeTrackLabAdapter {
         text.textContent = 'Keep your head steady, look directly at each target, and keep this browser window unchanged. The experiment cannot start until calibration passes.';
         const mean = result?.validation?.meanPx;
         status.textContent = 'Attempt '+attempt+'/'+this.options.maxAttempts+
-          (Number.isFinite(mean)?' · mean error '+mean.toFixed(1)+' px. ':' · ')+verdict.issues.join('; ');
+          (Number.isFinite(mean)?' · mean error '+mean.toFixed(1)+' px. ':' · ')+verdict.blockingIssues.join('; ');
         const next = calibrationProtocolForAttempt(this.options,attempt+1);
         button.textContent = 'Repeat calibration ('+next.preset+': '+next.points+' targets × '+next.repetitions+' rounds)';
         busy = false; button.disabled = false; abort.disabled = false;
@@ -217,7 +236,7 @@ export class OpenEyeTrackLabAdapter {
     }
   }
   start() {
-    if (!this.qualityPassed || !this.runtime?.hasCalibration()) throw new Error('Pass calibration before recording');
+    if (!this.setupAccepted || !this.runtime?.hasCalibration()) throw new Error('Complete acceptable calibration before recording');
     if (JSON.stringify(this.acceptedGeometry)!==JSON.stringify(geometry())) throw new Error('Viewport changed after validation');
     this.runtime.clearMessages();
     this.runtime.setRecordingState(true);
@@ -318,7 +337,7 @@ export class OpenEyeTrackLabAdapter {
       await this.runtime.drain();
       const samples = this.runtime.getRecordingData();
       const messages = this.runtime.getMessages();
-      const metadata = {adapterVersion:ADAPTER_VERSION,sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.passed)?.protocol??null},calibrationGate:{maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
+      const metadata = {adapterVersion:ADAPTER_VERSION,sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
       this.result = {metadata,samples,messages,markers:this.markers};
       // Commit before root completion, so native lab.js transmit / JATOS
       // export sees gaze records in the same data array as behavioural rows.
