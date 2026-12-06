@@ -1,6 +1,6 @@
 # OpenEyeTrack lab.js experiment templates
 
-Download a `.study.json` file from this directory using the Raw download option, then open it in the graphical [lab.js Builder](https://builder.lab.js.org/) using the save menu → Open. Run Preview. Select **OET: Setup → open-box icon** to configure calibration. The templates use the existing cross-origin adapter, quality gate, marker IDs and combined lab.js datastore. The templates require adapter 0.3.2 for the quality gate switch (region rectangles introduced in 0.3.1). Deploy the integration branch before browser testing.
+Download a `.study.json` file from this directory using the Raw download option, then open it in the graphical [lab.js Builder](https://builder.lab.js.org/) using the save menu → Open. Run Preview. Select **OET: Setup → open-box icon** to configure calibration. The templates use the existing cross-origin adapter, quality gate, marker IDs and combined lab.js datastore. The templates require adapter 0.4.0 for configurable compact recordings (region rectangles introduced in 0.3.1; quality gate switch in 0.3.2). Deploy the integration branch before browser testing.
 
 | Study | Procedure | Initial calibration |
 |---|---|---|
@@ -40,3 +40,20 @@ In **OET: Setup → open-box icon**, edit the numerical parameters `maxValidatio
 ### Disable calibration quality gate (adapter 0.3.2)
 
 In **OET: Setup → open-box icon**, set the Boolean `calibrationQualityGate` to `false` (default `true`). Calibration and validation still run. Accuracy, precision, data loss and completeness thresholds are evaluated and recorded but do not trigger retries when disabled. A fitted calibration, at least one usable validation target, finite mean error and a stable viewport remain mandatory; failures in camera/setup still block progression. The recording metadata distinguishes gate enabled, measured threshold pass, setup acceptance and bypass (`calibrationGate.enabled`, `.passed`, `.accepted`, `.bypassed`), with the original issues in each attempt. Redeploy adapter 0.3.2 before using the switch. Use the disabled mode for development or exploratory work, not as a substitute for study-specific data quality criteria.
+
+## Recording profiles and compact export (0.4.0)
+
+Select **OET: Setup → open-box icon**. The new settings are:
+
+| Parameter | Default | Values |
+|---|---|---|
+| recordingProfile | standard | standard, extended, diagnostic |
+| compactData | true | Boolean |
+| timingDiagnostics | false | Boolean; independent of profile |
+| gazeDecimalPlaces | -1 | -1 = full precision, or 0–10 decimals |
+
+Standard retains exact timestamps, camera media timestamp/frame ID, raw and filtered gaze coordinates, gaze confidence/outlier/raw deviation, eye confidence, head-pose distance, trial/event and calibration IDs/runs. Extended adds pupil estimates, head position/rotation and eye features. Diagnostic preserves all SDK sample fields and explicitly enables optional SDK per-sample pipeline diagnostics. TimingDiagnostics separately enables browser frame and long-task probes; set true explicitly in Builder for diagnostic sessions. All profiles retain behavioral data, event/AOI/target markers, render timing, viewport changes and calibration/validation metadata. No webcam frames are saved.
+
+Schema version 2 is described by metadata.sampleSchema. The exporter hoists calibration/validation fields only if present and identical in every sample (except calibration ID/run, which remain linked per sample). Varying calibration fields remain in the sample table. The metadata contains constants, columns, omittedFields, profile, precision and encoding. Compact chunks contain {columns,rows,missing?}, where missing is an optional array of zero-based [row,column] indices distinguishing absent keys from explicit null. Noncompact chunks use arrays of objects but still hoist constants. Full-precision Diagnostic is lossless relative to recorded JSON-compatible sample data; Standard/Extended intentionally omit other fields. Rounding affects only raw/filtered gaze x/y and gazeRawDeviationPx, never timestamps or validation metrics. The SDK still buffers complete samples until finish; these changes reduce export and transfer size, not peak capture memory or data loss from interrupted sessions.
+
+Backward-compatible readers: [R](https://github.com/martin-vasilev/OpenEyeTrack/blob/sdk-labjs-integration/integrations/labjs/read_openeyetrack.R) and [Python](https://github.com/martin-vasilev/OpenEyeTrack/blob/sdk-labjs-integration/integrations/labjs/read_openeyetrack.py). Both return sessions separately and keep unmarked behavioral rows in a separate empty-ID group. Join on oet_session_id and oet_component_id/sample trial; both raw metadata and markers remain available. The R reader requires jsonlite; the Python reader uses only the standard library. Existing analyses that parse sample payloads directly must be updated; compactData:false alone does not restore omitted fields or hoisted constants. Redeploy the branch to publish the updated adapter and SDK before running the updated studies.
