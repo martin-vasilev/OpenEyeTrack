@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {OpenEyeTrackLabAdapter,evaluateCalibration} from './adapter.mjs';
+import {OpenEyeTrackLabAdapter,evaluateCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
 
 const study = JSON.parse(readFileSync(new URL('./openeyetrack-example.study.json',import.meta.url),'utf8'));
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
@@ -12,6 +12,7 @@ for (const c of Object.values(study.components)) {
 assert.equal(study.components['2'].templateParameters.rows.length,5);
 assert.deepEqual(study.components.root.children,['1','5','2','4']);
 assert.equal(study.components['5'].title,'OET: Setup');
+assert.equal(study.components.root.parameters.find(p=>p.name==='calibrationPreset').value,'medium');
 const mk = (title,content) => ({
   options:{title,content,el:{querySelector:()=>null}},data:{},hooks:{},
   on(event,fn){(this.hooks[event]??=[]).push(fn);},
@@ -74,3 +75,28 @@ assert.equal(evaluateCalibration(null,config,limits).passed,false);
 assert.throws(()=>new OpenEyeTrackLabAdapter({maxValidationPx:null}));
 assert.throws(()=>new OpenEyeTrackLabAdapter().start(),/Pass calibration/);
 console.log('Calibration quality gate checks passed.');
+
+assert.deepEqual(resolveCalibrationProtocol('quick'),{preset:'quick',points:9,repetitions:2});
+assert.deepEqual(resolveCalibrationProtocol('medium'),{preset:'medium',points:13,repetitions:3});
+assert.deepEqual(resolveCalibrationProtocol('full'),{preset:'full',points:13,repetitions:5});
+for(const points of CALIBRATION_POINT_COUNTS) {
+  for(const repetitions of CALIBRATION_RUN_COUNTS) {
+    const customCalibration={points,repetitions};
+    const options={preset:'custom',customCalibration,retryPreset:'progressive'};
+    assert.deepEqual(resolveCalibrationProtocol('custom',customCalibration),{preset:'custom',points,repetitions});
+    assert.deepEqual(calibrationProtocolForAttempt(options,3),calibrationProtocolForAttempt(options,1));
+    assert.doesNotThrow(()=>new OpenEyeTrackLabAdapter(options));
+  }
+}
+const progressive={preset:'quick',retryPreset:'progressive'};
+assert.deepEqual([1,2,3,4].map(a=>calibrationProtocolForAttempt(progressive,a).preset),['quick','medium','full','full']);
+assert.equal(calibrationProtocolForAttempt({preset:'medium',retryPreset:'progressive'},2).preset,'full');
+assert.equal(calibrationProtocolForAttempt({preset:'quick',retryPreset:'same'},2).preset,'quick');
+assert.equal(calibrationProtocolForAttempt({preset:'quick',retryPreset:'full'},2).preset,'full');
+assert.equal(calibrationProtocolForAttempt({preset:'custom',customCalibration:{points:25,repetitions:5},retryPreset:'same'},2).points,25);
+assert.throws(()=>new OpenEyeTrackLabAdapter({preset:'custom'}),/Custom points/);
+assert.throws(()=>new OpenEyeTrackLabAdapter({preset:'custom',customCalibration:{points:7,repetitions:2}}),/Custom points/);
+assert.throws(()=>new OpenEyeTrackLabAdapter({preset:'custom',customCalibration:{points:13,repetitions:6}}),/Custom repetitions/);
+assert.throws(()=>new OpenEyeTrackLabAdapter({preset:'unknown'}),/Unknown calibration preset/);
+assert.throws(()=>new OpenEyeTrackLabAdapter({retryPreset:'unknown'}),/Unknown calibration preset/);
+console.log('All 25 supported custom combinations and preset/retry checks passed.');
