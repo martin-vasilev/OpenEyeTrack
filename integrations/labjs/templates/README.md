@@ -1,6 +1,6 @@
 # OpenEyeTrack lab.js experiment templates
 
-Download a `.study.json` file from this directory using the Raw download option, then open it in the graphical [lab.js Builder](https://builder.lab.js.org/) using the save menu → Open. Run Preview. Select **OET: Setup → open-box icon** to configure calibration. The templates use the existing cross-origin adapter, quality gate, marker IDs and combined lab.js datastore. The templates require adapter 0.3.1 for new region rectangles. Deploy the integration branch before browser testing.
+Download a `.study.json` file from this directory using the Raw download option, then open it in the graphical [lab.js Builder](https://builder.lab.js.org/) using the save menu → Open. Run Preview. Select **OET: Setup → open-box icon** to configure calibration. The templates use the existing cross-origin adapter, quality gate, marker IDs and combined lab.js datastore. The templates require adapter 0.3.2 for the quality gate switch (region rectangles introduced in 0.3.1). Deploy the integration branch before browser testing.
 
 | Study | Procedure | Initial calibration |
 |---|---|---|
@@ -35,4 +35,8 @@ Use the ordinary lab.js CSV/JSON export. Existing `oet_record_type` payload reco
 
 ### Adjustable quality gate
 
-In **OET: Setup → open-box icon**, edit the numerical parameters `maxValidationPx` (mean error, default 100 CSS px), `maxPointErrorPx` (worst target, default 200 CSS px), `maxPrecisionPx` (RMS sample-to-sample precision, default 25 CSS px), `maxDataLoss` (fraction, default 0.2), and `maxAttempts` (total attempts, default 3). All criteria must pass. For coarse demonstrations, 150 CSS px mean and 300 CSS px maximum target error are reasonable provisional alternatives, not empirically validated acceptance criteria. The defaults remain unchanged; the selected thresholds are passed to the adapter and saved in the recording metadata.
+In **OET: Setup → open-box icon**, edit the numerical parameters `maxValidationPx` (mean error, default 100 CSS px), `maxPointErrorPx` (worst target, default 200 CSS px), `maxPrecisionPx` (RMS sample-to-sample precision, default 25 CSS px), `maxDataLoss` (fraction, default 0.2), and `maxAttempts` (total attempts, default 3). All criteria must pass when the quality gate is enabled. For coarse demonstrations, 150 CSS px mean and 300 CSS px maximum target error are reasonable provisional alternatives, not empirically validated acceptance criteria. The defaults remain unchanged; the selected thresholds are passed to the adapter and saved in the recording metadata.
+
+### Disable calibration quality gate (adapter 0.3.2)
+
+In **OET: Setup → open-box icon**, set the Boolean `calibrationQualityGate` to `false` (default `true`). Calibration and validation still run. Accuracy, precision, data loss and completeness thresholds are evaluated and recorded but do not trigger retries when disabled. A fitted calibration, at least one usable validation target, finite mean error and a stable viewport remain mandatory; failures in camera/setup still block progression. The recording metadata distinguishes gate enabled, measured threshold pass, setup acceptance and bypass (`calibrationGate.enabled`, `.passed`, `.accepted`, `.bypassed`), with the original issues in each attempt. Redeploy adapter 0.3.2 before using the switch. Use the disabled mode for development or exploratory work, not as a substitute for study-specific data quality criteria.
