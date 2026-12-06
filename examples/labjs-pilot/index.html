@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenEyeTrack × lab.js pilot</title>
+<style>
+body { margin:0; font: 16px system-ui,sans-serif; background:#f4f6f8; color:#182330; }
+#controls { max-width:740px; margin:30px auto; padding:20px; background:white; border-radius:12px; }
+video { width:240px; max-width:100%; transform:scaleX(-1); background:#222; }
+button,select { padding:10px; margin:5px; font:inherit; }
+#stage { position:fixed; inset:0; background:#f4f6f8; }
+#stage[hidden], #controls[hidden] { display:none; }
+.target { position:absolute; width:32px; height:32px; transform:translate(-50%,-50%); border:3px solid #172033; border-radius:50%; background:white; display:grid; place-items:center; }
+.target::after { content:""; width:8px; height:8px; background:#172033; border-radius:50%; }
+pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/lab.js@20.2.4/dist/lab.js"></script>
+</head>
+<body>
+<section id="controls">
+<h1>OpenEyeTrack × lab.js pilot</h1>
+<p>Start the camera, complete calibration, then follow five targets shown by lab.js. Gaze and behavioural records stay in this browser until you download them.</p>
+<video id="camera" autoplay muted playsinline></video>
+<div><label>Calibration <select id="preset"><option value="full">Full (13 × 5)</option><option value="quick">Quick (5 × 1)</option></select></label></div>
+<button id="start" disabled>Start camera and setup</button>
+<button id="download" disabled>Download pilot JSON</button>
+<button id="behavior" disabled>Download lab.js CSV</button>
+<pre id="status" role="status">Loading…</pre>
+</section>
+<main id="stage" data-labjs-section="main" hidden></main>
+<script type="module">
+const $ = id => document.getElementById(id);
+const status = message => { $('status').textContent = message; };
+const base = new URL('../../sdk/0.3.0/', location.href);
+const positions = [[50,50],[16,18],[84,18],[16,82],[84,82]];
+let tracker, result, store, busy = false;
+function saveJSON(value) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(value,null,2)], {type:'application/json'}));
+  const link = document.createElement('a');
+  link.href = url; link.download = 'openeyetrack-labjs-pilot.json'; link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+try {
+  if (!window.lab?.html?.Screen) throw new Error('lab.js library failed to load');
+  const sdk = await import(new URL('openeyetrack.es.js',base).href);
+  const manifest = await fetch(new URL('sdk-manifest.json',base)).then(r => {if(!r.ok) throw new Error('SDK manifest HTTP '+r.status); return r.json();});
+  if (String(sdk.OPEN_EYE_TRACK_API_VERSION) !== '1' || String(manifest.experimentApiVersion) !== '1') throw new Error('Unexpected SDK API version');
+  tracker = new sdk.OpenEyeTrackRuntime({video:$('camera'),assetBaseUrl:base.href});
+  status('SDK '+manifest.packageVersion+' / API v1; lab.js 20.2.4; crossOriginIsolated='+window.crossOriginIsolated);
+  $('start').disabled = false;
+  $('start').onclick = async () => {
+    if (busy) return;
+    busy = true; $('start').disabled = true;
+    try {
+      status('Starting camera and setup…');
+      await tracker.setConnectionState(true,{frameRate:60});
+      const preset = $('preset').value;
+      const config = preset === 'quick' ? {...sdk.defaultCalibrationConfig(),points:5,repetitions:1,settleMs:400,sampleMs:700} : sdk.defaultCalibrationConfig();
+      const setup = await tracker.runSetupProcedure({ui:'default',config});
+      if (!tracker.hasCalibration()) throw new Error('No calibration');
+      const validation = tracker.getValidationMetrics();
+      store = new lab.data.Store();
+      const markers = [];
+      const content = positions.map(([x,y],i) => {
+        const id = 'trial-'+(i+1);
+        const screen = new lab.html.Screen({
+          title:id, timeout:3000, datastore:store,
+          content:'<div class="target" style="left:'+x+'%;top:'+y+'%"></div>',
+          data:{trial_id:id,target_x_pct:x,target_y_pct:y}
+        });
+        screen.on('run', () => {
+          tracker.setTrial(id); tracker.sendMessage('TRIAL_START '+id);
+          markers.push({trial:id,event:'run',performanceMs:performance.now(),epochMs:Date.now()});
+        });
+        screen.on('end', () => {
+          tracker.sendMessage('TRIAL_END '+id);
+          markers.push({trial:id,event:'end',performanceMs:performance.now(),epochMs:Date.now()});
+        });
+        return screen;
+      });
+      const sequence = new lab.flow.Sequence({content,datastore:store});
+      await sequence.prepare();
+      // Keep the camera element attached and playing while lab.js owns the display.
+      $('stage').hidden = false;
+      $('controls').style.position = 'absolute';
+      $('controls').style.left = '-10000px';
+      tracker.setRecordingState(true); tracker.sendMessage('LABJS_RECORDING_START');
+      const finished = sequence.waitFor('end');
+      await sequence.run(); await finished;
+      tracker.sendMessage('LABJS_RECORDING_END'); tracker.stopRecording(); await tracker.drain();
+      const samples = tracker.getRecordingData();
+      if (!samples.length) throw new Error('No gaze samples recorded');
+      result = {manifest,labjsVersion:'20.2.4',preset,setup,validation,markers,samples,messages:tracker.getMessages(),benchmark:sdk.summarizeRecordingBenchmark(samples),frameDiagnostics:tracker.getFrameDiagnostics(),environment:{origin:location.origin,sdkBase:base.href,crossOriginIsolated:window.crossOriginIsolated,viewport:[innerWidth,innerHeight],devicePixelRatio,userAgent:navigator.userAgent}};
+      status('Completed '+markers.filter(m=>m.event==='run').length+' lab.js trials; '+samples.length+' gaze samples; '+result.benchmark.effectiveHz.toFixed(2)+' Hz. Download both files.');
+      $('download').disabled = false; $('behavior').disabled = false;
+    } catch (error) { status('Pilot failed: '+String(error)); console.error(error); }
+    finally {
+      $('stage').hidden = true; $('controls').style.position = ''; $('controls').style.left = '';
+      tracker.close(); busy = false;
+      // A new runtime is required for another run; reload the page.
+    }
+  };
+  $('download').onclick = () => saveJSON(result);
+  $('behavior').onclick = () => store.download();
+  window.addEventListener('pagehide',()=>tracker.close());
+} catch(error) { status('Initialisation failed: '+String(error)); console.error(error); }
+</script>
+</body>
+</html>
