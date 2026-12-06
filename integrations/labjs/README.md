@@ -1,4 +1,4 @@
-# OpenEyeTrack for lab.js — Builder preview 0.2.0
+# OpenEyeTrack for lab.js — Builder preview 0.3.0
 
 Tested API baseline: OpenEyeTrack SDK 0.3.0 / Experiment API v1, lab.js 20.2.4. The original programmatic pilot remains at /integrations/labjs/. This new integration is a separate browser-test candidate, not a production release.
 
@@ -7,10 +7,38 @@ Tested API baseline: OpenEyeTrack SDK 0.3.0 / Experiment API v1, lab.js 20.2.4. 
 1. Deploy the integration branch using the Pages workflow (new run, not a rerun of an old SHA). It executes `node integrations/labjs/adapter.test.mjs` before publication.
 2. Download [openeyetrack-example.study.json](https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/openeyetrack-example.study.json) (save the JSON file, not the HTML page).
 3. Open https://builder.lab.js.org/ and load the study file. It contains a root Sequence, an instructions Screen, an OET: Setup Screen, a five-row Loop with an editable target Screen, and a completion Screen.
-4. Run Preview. Press Space on the instructions, then click Start camera and calibration. Follow the quick calibration and validation, then follow the five targets. The quick first attempt is for integration smoke testing; subsequent attempts use full calibration (13 targets × 5 rounds). The gate defaults to mean error ≤100 CSS px, every target ≤200 CSS px, RMS sample-to-sample precision ≤25 CSS px, overall and per-target loss ≤20%, all expected targets valid, and unchanged viewport/zoom during calibration. Up to three attempts, with no bypass. Set study-specific limits and use full calibration from the start for research. If attempts are exhausted or the participant ends setup, camera closes and trials remain blocked. Failed/abandoned sessions are not currently submitted automatically.
+4. Run Preview. Press Space on the instructions, then click Start camera and calibration. Follow the selected calibration and validation, then follow the five targets. The example defaults to medium (13 targets × 3 rounds), escalating to full if validation fails. The gate defaults to mean error ≤100 CSS px, every target ≤200 CSS px, RMS sample-to-sample precision ≤25 CSS px, overall and per-target loss ≤20%, all expected targets valid, and unchanged viewport/zoom during calibration. Up to three attempts, with no bypass. Set study-specific limits and use full calibration from the start for research. If attempts are exhausted or the participant ends setup, camera closes and trials remain blocked. Failed/abandoned sessions are not currently submitted automatically.
 5. Inspect the lab.js data preview or export its ordinary CSV/JSON. Confirm 5 marked behavioral screen rows, 15 lifecycle markers (run/show/end), 17 SDK messages (including recording start/end), sample chunks and a summary. Note: Preview uses a debug/local workflow, not a remote participant-data server.
 
 The adapter is imported from the versioned development website in the root's after:prepare script. The adapter automatically runs setup when the screen titled OET: Setup is shown, begins recording after calibration, and advances that screen without a timeout or response. Keep this screen after consent and before the marked trials. The root end script finalizes recording and commits data before normal study completion. Selected leaf screens begin with `ET:` in their title. The adapter visits actual prepared loop clones and adds handlers automatically; each presentation gets a unique ID in both lab.js behavioral rows and OpenEyeTrack samples/messages. You can edit the Loop's trial table or replace the marked Screen with your own HTML or canvas Screen. No script is needed on each trial. The initial version supports ordinary prepared sequential studies; dynamically created/tardy components and parallel marked screens are not supported.
+
+## Calibration configuration
+
+In the Builder select the root sequence and edit its Parameters tab. No script editing is required in the supplied example.
+
+| Parameter | Accepted values |
+|---|---|
+| calibrationPreset (string) | quick, medium, full, custom |
+| calibrationPoints (number) | 5, 9, 13, 15, 25 (custom only) |
+| calibrationRuns (number) | 1, 2, 3, 4, 5 (custom only) |
+| calibrationRetry (string) | progressive, same, quick, medium, full, custom |
+
+Named presets are quick = 9 × 2, medium = 13 × 3, full = 13 × 5. All use the SDK defaults of 700 ms settling and 900 ms sampling per target. Custom supports all 25 combinations of SDK-supported grids and repetitions; it does not support arbitrary point layouts or arbitrary integer point counts. Invalid settings are rejected rather than silently clamped.
+
+The default retry strategy is progressive: quick → medium → full; medium → full; full → full. For custom it repeats the selected custom protocol, since a named preset could reduce the number of points or runs. Choose same to repeat any initial protocol, or explicitly specify a named retry preset (or custom with valid custom counts). Max attempts and quality thresholds remain independent of protocol choice. The adapter itself defaults to full when no preset is supplied; the example study defaults to medium as a provisional compromise. Participants cannot change the researcher-selected protocol or bypass validation.
+
+Direct adapter usage:
+
+```js
+new OpenEyeTrackLabAdapter({
+  preset: 'custom',
+  customCalibration: {points: 15, repetitions: 4},
+  retryPreset: 'same',
+  maxAttempts: 3
+});
+```
+
+Validation currently uses the selected calibration grid, as in SDK 0.3.0. For a fair experimental comparison across protocols a common independent validation grid should be implemented separately. The three presets' relative accuracy and pass rates still require empirical evaluation. Metadata includes the initial and accepted protocol, retry policy, and the full configuration and outcome of each attempt.
 
 ## Saving data automatically
 
@@ -26,7 +54,7 @@ The SDK asset base points at GitHub Pages. The adapter creates a same-origin blo
 
 ## Scope
 
-The existing pilot, gaze algorithms and Experiment API remain unchanged. The mock smoke test checks study JSON structure, script syntax, marker selection, unique IDs, chunk reconstruction, cleanup and calibration gate rejection cases; it cannot certify actual browser, Builder, cross-domain worker, or server submission behavior. This preview is distributed on the development Pages deployment; it is not an immutable versioned release.
+The existing pilot, gaze algorithms and Experiment API remain unchanged. The mock smoke test checks study JSON structure, script syntax, marker selection, unique IDs, chunk reconstruction, cleanup calibration gate rejection cases, all 25 custom combinations and retry policies; it cannot certify actual browser, Builder, cross-domain worker, or server submission behavior. This preview is distributed on the development Pages deployment; it is not an immutable versioned release.
 
 ## Milestone and timing investigation
 
