@@ -1,8 +1,40 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.2.0 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.3.0 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.2.0';
+export const ADAPTER_VERSION = '0.3.0';
+export const CALIBRATION_PRESETS = Object.freeze({
+  quick: Object.freeze({points:9,repetitions:2}),
+  medium: Object.freeze({points:13,repetitions:3}),
+  full: Object.freeze({points:13,repetitions:5})
+});
+export const CALIBRATION_POINT_COUNTS = Object.freeze([5,9,13,15,25]);
+export const CALIBRATION_RUN_COUNTS = Object.freeze([1,2,3,4,5]);
+
+// A custom protocol must use a supported SDK grid and round count.
+// Do not silently clamp invalid values or override named presets.
+export function resolveCalibrationProtocol(preset, custom={}) {
+  if (Object.hasOwn(CALIBRATION_PRESETS,preset)) return {preset,...CALIBRATION_PRESETS[preset]};
+  if (preset !== 'custom') throw new Error('Unknown calibration preset: '+preset);
+  if (!CALIBRATION_POINT_COUNTS.includes(custom.points)) throw new Error('Custom points must be 5, 9, 13, 15 or 25');
+  if (!CALIBRATION_RUN_COUNTS.includes(custom.repetitions)) throw new Error('Custom repetitions must be an integer from 1 to 5');
+  return {preset,points:custom.points,repetitions:custom.repetitions};
+}
+export function calibrationProtocolForAttempt(options, attempt) {
+  if (!Number.isInteger(attempt) || attempt<1) throw new Error('Invalid attempt number');
+  const initial = resolveCalibrationProtocol(options.preset,options.customCalibration);
+  const retry = options.retryPreset ?? 'progressive';
+  if (retry !== 'progressive' && retry !== 'same') resolveCalibrationProtocol(retry,options.customCalibration);
+  if (attempt===1 || retry==='same') return initial;
+  if (retry==='progressive') {
+    // There is no universally stronger preset than an arbitrary custom
+    // grid. Repeat it unless the researcher explicitly selects a retry.
+    if (initial.preset==='custom') return initial;
+    const order=['quick','medium','full'];
+    return resolveCalibrationProtocol(order[Math.min(order.indexOf(initial.preset)+attempt-1,2)]);
+  }
+  return resolveCalibrationProtocol(retry,options.customCalibration);
+}
 const DEFAULT_BASE = 'https://martin-vasilev.github.io/OpenEyeTrack/sdk/0.3.0/';
 const now = () => performance.timeOrigin + performance.now();
 const geometry = () => ({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,fullscreen:!!document.fullscreenElement});
@@ -31,12 +63,15 @@ function node(tag, text) {
 }
 export class OpenEyeTrackLabAdapter {
   constructor(options = {}) {
-    this.options = {sdkBase: DEFAULT_BASE, preset:'full', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'full', timingDiagnostics:true, ...options};
+    this.options = {sdkBase: DEFAULT_BASE, preset:'full', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'progressive', customCalibration:undefined, timingDiagnostics:true, ...options};
     if (!Number.isInteger(this.options.chunkSize) || this.options.chunkSize < 1) throw new Error('Invalid chunkSize');
     for (const key of ['maxValidationPx','maxPointErrorPx','maxPrecisionPx','maxDataLoss']) {
       if (!Number.isFinite(this.options[key]) || this.options[key] < 0) throw new Error('Invalid '+key);
     }
     if (this.options.maxDataLoss >= 1 || !Number.isInteger(this.options.maxAttempts) || this.options.maxAttempts < 1) throw new Error('Invalid calibration gate settings');
+    this.options.customCalibration = {...this.options.customCalibration};
+    calibrationProtocolForAttempt(this.options,1);
+    calibrationProtocolForAttempt(this.options,2);
     this.attempts = [];
     this.timing = {frames:[],videoFrames:[],longTasks:[],geometryChanges:[],limit:20000};
     this.sessionId = crypto.randomUUID();
@@ -96,7 +131,8 @@ export class OpenEyeTrackLabAdapter {
         if (busy) return;
         busy = true; button.disabled = true; abort.disabled = true;
         const attempt = this.attempts.length+1;
-        const preset = attempt===1 ? this.options.preset : this.options.retryPreset;
+        const protocol = calibrationProtocolForAttempt(this.options,attempt);
+        const {preset,points,repetitions} = protocol;
         let result = null, verdict, config, before, after, changed=false;
         const onResize = () => { changed = true; };
         try {
@@ -105,7 +141,7 @@ export class OpenEyeTrackLabAdapter {
           this.camera = await this.runtime.setConnectionState(true,{frameRate:60});
           overlay.remove();
           config = this.sdk.defaultCalibrationConfig();
-          if (preset === 'quick') Object.assign(config,{points:5,repetitions:1,settleMs:400,sampleMs:700});
+          Object.assign(config,{points,repetitions});
           before = geometry();
           window.addEventListener('resize',onResize);
           document.addEventListener('fullscreenchange',onResize);
@@ -125,7 +161,7 @@ export class OpenEyeTrackLabAdapter {
           // Recreate the runtime after initialization/setup errors, not ordinary quality failures.
           this.close(); this.runtime = null;
         }
-        this.attempts.push({attempt,preset,config,before,after,changed,result,...verdict});
+        this.attempts.push({attempt,preset,protocol,config,before,after,changed,result,...verdict});
         if (verdict.passed) {
           this.setupResult = result;
           this.validation = this.runtime.getValidationMetrics();
@@ -142,7 +178,8 @@ export class OpenEyeTrackLabAdapter {
         const mean = result?.validation?.meanPx;
         status.textContent = 'Attempt '+attempt+'/'+this.options.maxAttempts+
           (Number.isFinite(mean)?' · mean error '+mean.toFixed(1)+' px. ':' · ')+verdict.issues.join('; ');
-        button.textContent = 'Repeat calibration ('+this.options.retryPreset+')';
+        const next = calibrationProtocolForAttempt(this.options,attempt+1);
+        button.textContent = 'Repeat calibration ('+next.preset+': '+next.points+' targets × '+next.repetitions+' rounds)';
         busy = false; button.disabled = false; abort.disabled = false;
       };
     });
@@ -273,7 +310,7 @@ export class OpenEyeTrackLabAdapter {
       await this.runtime.drain();
       const samples = this.runtime.getRecordingData();
       const messages = this.runtime.getMessages();
-      const metadata = {adapterVersion:ADAPTER_VERSION,sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationGate:{maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
+      const metadata = {adapterVersion:ADAPTER_VERSION,sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.passed)?.protocol??null},calibrationGate:{maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
       this.result = {metadata,samples,messages,markers:this.markers};
       // Commit before root completion, so native lab.js transmit / JATOS
       // export sees gaze records in the same data array as behavioural rows.
