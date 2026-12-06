@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {OpenEyeTrackLabAdapter,evaluateCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
+import {OpenEyeTrackLabAdapter,evaluateCalibration,decideCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
 
 const study = JSON.parse(readFileSync(new URL('./openeyetrack-example.study.json',import.meta.url),'utf8'));
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
@@ -17,12 +17,13 @@ assert.equal(study.components.root.parameters.length,0);
 assert.equal(study.components['5']._tab,'Parameters');
 const initScript=study.components.root.messageHandlers.find(h=>h.message==='after:prepare').code;
 const mockInit= new AsyncFunction('OpenEyeTrackLabAdapter',initScript.replace(/^const \{ OpenEyeTrackLabAdapter \} = await import\([^\n]+\);\s*/,''));
-const fakeRoot={options:{content:[{options:{title:'OET: Setup'},parameters:{calibrationPreset:'custom',calibrationPoints:25,calibrationRuns:4,calibrationRetry:'same',maxValidationPx:150,maxPointErrorPx:300,maxPrecisionPx:30,maxDataLoss:0.25,maxAttempts:4}}]}};
+const fakeRoot={options:{content:[{options:{title:'OET: Setup'},parameters:{calibrationPreset:'custom',calibrationPoints:25,calibrationRuns:4,calibrationRetry:'same',calibrationQualityGate:false,maxValidationPx:150,maxPointErrorPx:300,maxPrecisionPx:30,maxDataLoss:0.25,maxAttempts:4}}]}};
 class MockAdapter { constructor(options){this.options=options;} attach(root){this.root=root;} }
 await mockInit.call(fakeRoot,MockAdapter);
 assert.equal(fakeRoot.oet.options.preset,'custom');
 assert.deepEqual(fakeRoot.oet.options.customCalibration,{points:25,repetitions:4});
 assert.equal(fakeRoot.oet.options.retryPreset,'same');
+assert.equal(fakeRoot.oet.options.calibrationQualityGate,false);
 assert.equal(fakeRoot.oet.options.maxValidationPx,150);
 assert.equal(fakeRoot.oet.options.maxPointErrorPx,300);
 assert.equal(fakeRoot.oet.options.maxPrecisionPx,30);
@@ -48,7 +49,7 @@ adapter.runtime={
 adapter.sdk={summarizeRecordingBenchmark:()=>({effectiveHz:29})};
 const a=mk('ET: Target'), b=mk('ET: Target'), skip=mk('Instructions');
 const root=mk('root',[skip,mk('Loop',[a,b])]);
-adapter.qualityPassed=true;
+adapter.setupAccepted=true;
 adapter.acceptedGeometry={width:1272,height:681,dpr:1,fullscreen:false};
 adapter.attach(root);adapter.attach(root);adapter.start();
 for(const c of [skip,a,b]) {await c.emit('run');await c.emit('show',100);await c.emit('end');}
@@ -89,7 +90,7 @@ assert.equal(gate({...validation,pointResults:[...validation.pointResults.slice(
 assert.equal(gate(validation,true).passed,false);
 assert.equal(evaluateCalibration(null,config,limits).passed,false);
 assert.throws(()=>new OpenEyeTrackLabAdapter({maxValidationPx:null}));
-assert.throws(()=>new OpenEyeTrackLabAdapter().start(),/Pass calibration/);
+assert.throws(()=>new OpenEyeTrackLabAdapter().start(),/Complete acceptable calibration/);
 console.log('Calibration quality gate checks passed.');
 
 assert.deepEqual(resolveCalibrationProtocol('quick'),{preset:'quick',points:9,repetitions:2});
@@ -131,7 +132,11 @@ for (const name of ['pro-anti-saccade','provo-large-print-reading','scene-viewin
   }
   visit('root');
   assert.equal(seen.size,Object.keys(s.components).length);
-  assert.equal(s.components['5'].parameters.length,9);
+  assert.equal(s.components['5'].parameters.length,10);
+  const gateParameter=s.components['5'].parameters.find(p=>p.name==='calibrationQualityGate');
+  assert.equal(gateParameter?.type,'boolean');
+  assert.equal(gateParameter?.value,'true');
+  assert.ok(s.components.root.messageHandlers[0].code.includes('calibration.calibrationQualityGate'));
   for (const [key,value] of Object.entries({maxValidationPx:100,maxPointErrorPx:200,maxPrecisionPx:25,maxDataLoss:0.2,maxAttempts:3})) {
     const p=s.components['5'].parameters.find(p=>p.name===key);
     assert.equal(p?.type,'number');
@@ -176,3 +181,23 @@ globalThis.document={querySelector:selector=>selector==='[data-labjs-section="ma
 regionAdapter.marker(mk('ET: Read page'),'test-id','show',100);
 assert.deepEqual(regionAdapter.markers[0].regions,[{id:'line-1',left:10,top:20,width:100,height:40}]);
 console.log('All three study template structural tests, trial balance, reading layout and AOI geometry checks passed.');
+
+const poor={validation:{...validation,meanPx:524.72,precisionRmsS2SPx:85,dataLoss:.3}};
+const enabled={...limits,calibrationQualityGate:true};
+const disabled={...limits,calibrationQualityGate:false};
+assert.equal(decideCalibration(poor,config,enabled,false,true).accepted,false);
+const bypass=decideCalibration(poor,config,disabled,false,true);
+assert.equal(bypass.accepted,true);
+assert.equal(bypass.passed,false);
+assert.equal(bypass.qualityGateBypassed,true);
+assert.equal(bypass.qualityGateEnabled,false);
+assert.ok(bypass.issues.length>0);
+assert.equal(bypass.blockingIssues.length,0);
+assert.equal(decideCalibration({validation},config,disabled,false,true).qualityGateBypassed,false);
+assert.equal(decideCalibration(poor,config,disabled,true,true).accepted,false);
+assert.equal(decideCalibration(poor,config,disabled,false,false).accepted,false);
+assert.equal(decideCalibration(null,config,disabled,false,true).accepted,false);
+assert.equal(decideCalibration({validation:{...validation,pointResults:[]}},config,disabled,false,true).accepted,false);
+assert.throws(()=>new OpenEyeTrackLabAdapter({calibrationQualityGate:'false'}),/must be true or false/);
+assert.equal(new OpenEyeTrackLabAdapter().options.calibrationQualityGate,true);
+console.log('Quality gate on/off, bypass auditing and setup integrity checks passed.');
