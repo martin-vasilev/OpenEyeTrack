@@ -12,7 +12,18 @@ for (const c of Object.values(study.components)) {
 assert.equal(study.components['2'].templateParameters.rows.length,5);
 assert.deepEqual(study.components.root.children,['1','5','2','4']);
 assert.equal(study.components['5'].title,'OET: Setup');
-assert.equal(study.components.root.parameters.find(p=>p.name==='calibrationPreset').value,'medium');
+assert.equal(study.components['5'].parameters.find(p=>p.name==='calibrationPreset').value,'medium');
+assert.equal(study.components.root.parameters.length,0);
+assert.equal(study.components['5']._tab,'Parameters');
+const initScript=study.components.root.messageHandlers.find(h=>h.message==='after:prepare').code;
+const mockInit= new AsyncFunction('OpenEyeTrackLabAdapter',initScript.replace(/^const \{ OpenEyeTrackLabAdapter \} = await import\([^\n]+\);\s*/,''));
+const fakeRoot={options:{content:[{options:{title:'OET: Setup'},parameters:{calibrationPreset:'custom',calibrationPoints:25,calibrationRuns:4,calibrationRetry:'same'}}]}};
+class MockAdapter { constructor(options){this.options=options;} attach(root){this.root=root;} }
+await mockInit.call(fakeRoot,MockAdapter);
+assert.equal(fakeRoot.oet.options.preset,'custom');
+assert.deepEqual(fakeRoot.oet.options.customCalibration,{points:25,repetitions:4});
+assert.equal(fakeRoot.oet.options.retryPreset,'same');
+assert.equal(fakeRoot.oet.root,fakeRoot);
 const mk = (title,content) => ({
   options:{title,content,el:{querySelector:()=>null}},data:{},hooks:{},
   on(event,fn){(this.hooks[event]??=[]).push(fn);},
