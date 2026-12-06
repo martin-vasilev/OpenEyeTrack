@@ -84,7 +84,11 @@ jobs:
           npm run package:sdk
           npm run verify:sdk-package
 
-      - name: Publish SDK and lab.js pilot
+      - name: Check lab.js Builder integration
+        working-directory: dev-src
+        run: node integrations/labjs/adapter.test.mjs
+
+      - name: Publish SDK and lab.js integrations
         run: |
           VERSION=$(node -p "require('./dev-src/package.json').version")
           test "$VERSION" = "0.3.0"
@@ -92,6 +96,10 @@ jobs:
           cp -R dev-src/dist-sdk/. "site/sdk/$VERSION/"
           cp dev-src/LICENSE "site/sdk/$VERSION/LICENSE"
           cp dev-src/examples/labjs-pilot/index.html site/integrations/labjs/index.html
+          cp dev-src/integrations/labjs/adapter.mjs site/integrations/labjs/
+          cp dev-src/integrations/labjs/openeyetrack-example.study.json site/integrations/labjs/
+          test -s site/integrations/labjs/adapter.mjs
+          test -s site/integrations/labjs/openeyetrack-example.study.json
           test -s "site/sdk/$VERSION/sdk-manifest.json"
           test -s "site/sdk/$VERSION/workers/face-landmarker.worker.js"
           test -s site/integrations/labjs/index.html
