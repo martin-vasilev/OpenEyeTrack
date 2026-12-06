@@ -98,6 +98,12 @@ jobs:
           cp dev-src/examples/labjs-pilot/index.html site/integrations/labjs/index.html
           cp dev-src/integrations/labjs/adapter.mjs site/integrations/labjs/
           cp dev-src/integrations/labjs/openeyetrack-example.study.json site/integrations/labjs/
+          mkdir -p site/integrations/labjs/templates
+          cp dev-src/integrations/labjs/templates/*.study.json site/integrations/labjs/templates/
+          cp dev-src/integrations/labjs/templates/index.html site/integrations/labjs/templates/
+          test -s site/integrations/labjs/templates/pro-anti-saccade.study.json
+          test -s site/integrations/labjs/templates/provo-large-print-reading.study.json
+          test -s site/integrations/labjs/templates/scene-viewing.study.json
           test -s site/integrations/labjs/adapter.mjs
           test -s site/integrations/labjs/openeyetrack-example.study.json
           test -s "site/sdk/$VERSION/sdk-manifest.json"
