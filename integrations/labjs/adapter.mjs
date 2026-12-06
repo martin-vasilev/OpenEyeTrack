@@ -5,7 +5,6 @@
 export const ADAPTER_VERSION = '0.1.0';
 const DEFAULT_BASE = 'https://martin-vasilev.github.io/OpenEyeTrack/sdk/0.3.0/';
 const now = () => performance.timeOrigin + performance.now();
-const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 function node(tag, text) {
   const el = document.createElement(tag);
   if (text) el.textContent = text;
@@ -13,7 +12,7 @@ function node(tag, text) {
 }
 export class OpenEyeTrackLabAdapter {
   constructor(options = {}) {
-    this.options = {sdkBase: DEFAULT_BASE, preset:'full', titlePrefix:'ET:', chunkSize:200, maxValidationPx:null, ...options};
+    this.options = {sdkBase: DEFAULT_BASE, preset:'full', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, maxValidationPx:null, ...options};
     if (!Number.isInteger(this.options.chunkSize) || this.options.chunkSize < 1) throw new Error('Invalid chunkSize');
     this.sessionId = crypto.randomUUID();
     this.markers = [];
@@ -111,6 +110,25 @@ export class OpenEyeTrackLabAdapter {
       const content = component.options.content;
       const children = Array.isArray(content) ? content.filter(c=>c && typeof c.on==='function') : (content && typeof content.on==='function' ? [content] : []);
       if (children.length) { children.forEach(visit); return; }
+      // A dedicated setup screen can follow ordinary consent/instruction screens.
+      // Do not await calibration in before:run, which would delay rendering
+      // with a stale frame timestamp. This screen has no timeout or responses.
+      if (component.options.title === this.options.setupTitle) {
+        let started = false;
+        component.on('show', async () => {
+          if (started) return;
+          started = true;
+          try {
+            await this.setup();
+            this.start();
+            await component.end('eye-tracking setup complete');
+          } catch (error) {
+            // The setup UI displays a blocking error and closes the camera.
+            console.error('OpenEyeTrack setup aborted',error);
+          }
+        });
+        return;
+      }
       if (!String(component.options.title ?? '').startsWith(this.options.titlePrefix)) return;
       let id = null;
       component.on('run', () => {
