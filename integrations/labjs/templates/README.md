@@ -1,0 +1,34 @@
+# OpenEyeTrack lab.js experiment templates
+
+Download a `.study.json` file from this directory using the Raw download option, then open it in the graphical [lab.js Builder](https://builder.lab.js.org/) using the save menu → Open. Run Preview. Select **OET: Setup → open-box icon** to configure calibration. The templates use the existing cross-origin adapter, quality gate, marker IDs and combined lab.js datastore. The templates require adapter 0.3.1 for new region rectangles. Deploy the integration branch before browser testing.
+
+| Study | Procedure | Initial calibration |
+|---|---|---|
+| [Pro/anti-saccades](pro-anti-saccade.study.json) | 4 fixed practice and 24 randomized test trials, 6 per rule × target-side cell | Medium |
+| [Large-print reading](provo-large-print-reading.study.json) | 3 Provo passages, 10 pages, self-paced, 3 yes/no questions | Full |
+| [Scene viewing](scene-viewing.study.json) | 6 original illustrated scenes, randomized order, 5 seconds each, recognition questions | Medium |
+
+All templates preserve the researcher-selected protocol, progressive retries and the same gate thresholds. They are proof-of-concept studies, not normed assessments. No raw video is saved. Add appropriate informed consent and approved data handling before participant testing. The new templates have not been browser-verified yet.
+
+## Pro/anti-saccade task
+
+The central rule cue and fixation cross appear for 1200 ms. The cue is PRO (look at the target) or ANTI (look to the matching empty location on the opposite side). A dot then appears at 20% or 80% of viewport width on the horizontal midline for 1600 ms; a 500-ms blank follows. There is a short practice block before the main randomized balanced loop; no gaze-contingent feedback or exclusion is implemented. Edit the trial table in the Builder to change conditions or number of trials. Trial ID, phase, condition, target side, expected gaze side and target coordinate are in behavioral rows. The visible target rectangle and two broad lateral regions are saved in the show marker. Suggested analysis: proportion of samples on the correct side, sustained first lateral entry and direction errors. Use the fixation baseline; assess fixation quality offline; do not equate first region entry with verified physiological saccade onset. At ~30 Hz, small corrective saccades and precise latencies are not established.
+
+## Large-print reading
+
+The passages are **Provo items 7, 20 and 37 as numbered in the MoTR stimulus table** (37 was marked practice in MoTR). We retain the published stimulus wording (including its editorial shortening), changing only line/page breaks and normalizing whitespace. These particular passages come from public-domain fiction:
+
+- L. Frank Baum, *The Road to Oz* (1909), https://www.gutenberg.org/ebooks/485 (item 7).
+- Jack London, *The Call of the Wild* (1903), https://www.gutenberg.org/ebooks/215 (items 20 and 37).
+
+Corpus citation: Luke, S. G., & Christianson, K. (2018). The Provo Corpus: A large eye-tracking corpus with predictability norms. *Behavior Research Methods, 50*, 826–833. https://doi.org/10.3758/s13428-017-0908-4. Original corpus: https://osf.io/sjefs/. Text variants obtained from https://github.com/wilcoxeg/MoTR/blob/master/experiments/provo/data/provo_items.tsv. MoTR numbering is retained; check mapping to original corpus identifiers before merging external norms. The comprehension questions in this template are newly written. Only public-domain fiction is used here; do not assume all modern Provo source passages are public-domain for redistribution.
+
+Each page is preceded by a 700-ms left-aligned fixation cue. Text uses Courier New with explicit two- or three-line layouts (maximum 31 characters per line), responsive size capped at 52 CSS px, and generous vertical spacing. The user presses Space after reading each page and Y/N after the final page in a passage. Use a desktop/laptop and a stable viewport; responsive sizing reduces text size at smaller resolutions. The study stores passage ID, page number, line count, page text, reading time and question correctness. Edit page content and corresponding page_text/line_count parameters together. Suggested analysis: reading times, horizontal gaze trajectories, line-level dwell and coarse return-sweep transitions. The current validation errors do not support reliable word- or letter-level assignment.
+
+## Scene viewing
+
+Six original vector images (park, desk, beach, street, kitchen, mountains) are embedded as SVG markup inside the study and require no external image server or third-party photo license. These are stylized illustrations, not a photographic scene corpus. The sequence randomizes scene order. Each scene has 800 ms of central fixation, 5000 ms free viewing and a yes/no recognition question. Change the image markup in the respective Content screen to use other images; retain the region attributes and verify bounds/rights. Actual image rectangle and two broad half-image regions are saved. Suggested analysis: gaze heatmaps in image-normalized coordinates, left/right dwell proportions, and response accuracy.
+
+## Data and geometry
+
+Use the ordinary lab.js CSV/JSON export. Existing `oet_record_type` payload records contain metadata, samples, messages, markers, summary and timing probes. Join gaze sample `trial` with behavioral `oet_component_id`, and group by the behavioral trial/passage/image fields. For `phase: show` markers, adapter 0.3.1 additionally exports `regions`, an array of {id,left,top,width,height} for DOM elements marked `data-oet-region`. All values are viewport CSS pixels. Existing `target` uses centre x/y and size. Region geometry reflects the show callback, not a hardware-measured screen onset. Marked regions can overlap (e.g. image and left-half); analyze at the intended level. Do not interpret raw sample labels as verified physical acquisition timestamps. Use the show/end frame references and diagnostics for time-resolved analyses; check geometry changes and exclude invalid segments. Native remote submission still needs a host-specific test.
