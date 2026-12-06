@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.3.0 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.3.1 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.3.0';
+export const ADAPTER_VERSION = '0.3.1';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -234,6 +234,14 @@ export class OpenEyeTrackLabAdapter {
         const r = target.getBoundingClientRect();
         marker.target = {x:r.x+r.width/2,y:r.y+r.height/2,width:r.width,height:r.height};
       }
+      // Opt-in stimulus geometry for research templates. Coordinates are
+      // viewport CSS pixels, not device pixels; no DOM text is collected.
+      const scope = document.querySelector('[data-labjs-section="main"]');
+      const regions = scope?.querySelectorAll?.('[data-oet-region]') ?? [];
+      if (regions.length) marker.regions = Array.from(regions, el => {
+        const r = el.getBoundingClientRect();
+        return {id:el.getAttribute('data-oet-region'),left:r.left,top:r.top,width:r.width,height:r.height};
+      });
     }
     this.markers.push(marker);
     this.runtime.sendMessage('COMPONENT_'+phase.toUpperCase()+' '+id);
