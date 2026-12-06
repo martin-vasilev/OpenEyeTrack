@@ -1,0 +1,569 @@
+{
+  "version": [
+    20,
+    2,
+    4
+  ],
+  "components": {
+    "1": {
+      "id": "1",
+      "type": "lab.html.Screen",
+      "title": "Instructions",
+      "content": "<main class=\"oet-instruction\"><div><h2>OpenEyeTrack – Pro- and anti-saccades</h2><p>Keep looking at the central cross while the instruction is shown.</p><p><b>PRO:</b> look towards the dot when it appears.<br><b>ANTI:</b> look to the matching empty position on the opposite side.</p><p>Hold your gaze there until the screen clears. Keep your head still. Four practice trials come first; there is no feedback.</p><p>Press Space to begin webcam setup.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "continue",
+          "event": "keypress",
+          "target": "",
+          "filter": "Space"
+        }
+      ],
+      "messageHandlers": []
+    },
+    "4": {
+      "id": "4",
+      "type": "lab.html.Screen",
+      "title": "Completion",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "content": "<main class=\"content-vertical-center content-horizontal-center\"><div><h2>Finished</h2><p>The experiment will now close the camera and save its records.</p></div></main>",
+      "timeout": "1000"
+    },
+    "5": {
+      "id": "5",
+      "type": "lab.html.Screen",
+      "title": "OET: Setup",
+      "files": [],
+      "parameters": [
+        {
+          "name": "calibrationPreset",
+          "value": "medium",
+          "type": "string"
+        },
+        {
+          "name": "calibrationPoints",
+          "value": "13",
+          "type": "number"
+        },
+        {
+          "name": "calibrationRuns",
+          "value": "3",
+          "type": "number"
+        },
+        {
+          "name": "calibrationRetry",
+          "value": "progressive",
+          "type": "string"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": [],
+      "content": "<main class=\"content-vertical-center content-horizontal-center\"><p>Preparing webcam calibration…</p></main>",
+      "_tab": "Parameters",
+      "notes": "OpenEyeTrack calibration settings (researcher only)\nChoose calibrationPreset: quick (9 × 2), medium (13 × 3), full (13 × 5), or custom.\nIn custom mode choose calibrationPoints: 5, 9, 13, 15 or 25; calibrationRuns: 1–5.\ncalibrationRetry: progressive, same, quick, medium, full, or custom.\nKeep the point and run parameters numerical. The quality gate still applies."
+    },
+    "root": {
+      "id": "root",
+      "type": "lab.flow.Sequence",
+      "title": "root",
+      "children": [
+        "1",
+        "5",
+        "practice",
+        "ready",
+        "test",
+        "4"
+      ],
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "plugins": [
+        {
+          "type": "lab.plugins.Metadata"
+        }
+      ],
+      "metadata": {
+        "title": "OpenEyeTrack – Pro- and anti-saccades",
+        "description": "Mixed pro/anti-saccade task with four practice trials and 24 balanced randomized experimental trials, left/right stimuli. Demonstration only, not a validated experimental instrument. Add study-specific consent before participant testing.",
+        "repository": "https://github.com/martin-vasilev/OpenEyeTrack",
+        "contributors": "OpenEyeTrack"
+      },
+      "messageHandlers": [
+        {
+          "title": "OpenEyeTrack: load and attach",
+          "message": "after:prepare",
+          "code": "const { OpenEyeTrackLabAdapter } = await import('https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/adapter.mjs?v=0.3.1');\nconst setup = this.options.content.find(c => c.options.title === 'OET: Setup');\nif (!setup) throw new Error('Missing OET: Setup component');\nconst calibration = setup.parameters;\nthis.oet = new OpenEyeTrackLabAdapter({\n  // Edit the OET: Setup open-box (Parameters) panel; custom counts are used only in custom mode.\n  preset: calibration.calibrationPreset,\n  customCalibration: {\n    points: calibration.calibrationPoints,\n    repetitions: calibration.calibrationRuns\n  },\n  retryPreset: calibration.calibrationRetry,\n  maxAttempts: 3,\n  maxValidationPx: 100,\n  maxPointErrorPx: 200,\n  maxPrecisionPx: 25,\n  maxDataLoss: 0.2,\n  timingDiagnostics: true,\n  titlePrefix: 'ET:',\n  // sdkBase: './openeyetrack/', // If SDK assets are bundled locally\n});\nthis.oet.attach(this);"
+        },
+        {
+          "title": "OpenEyeTrack: save and close",
+          "message": "end",
+          "code": "await this.oet.finish(this.options.datastore);"
+        }
+      ]
+    },
+    "practice": {
+      "id": "practice",
+      "type": "lab.flow.Loop",
+      "title": "Practice (4 trials)",
+      "children": [
+        "practice-sequence"
+      ],
+      "parameters": [],
+      "files": [],
+      "responses": [],
+      "messageHandlers": [],
+      "sample": {
+        "mode": "sequential"
+      },
+      "templateParameters": {
+        "columns": [
+          {
+            "name": "trial_id",
+            "type": "string"
+          },
+          {
+            "name": "phase",
+            "type": "string"
+          },
+          {
+            "name": "condition",
+            "type": "string"
+          },
+          {
+            "name": "target_side",
+            "type": "string"
+          },
+          {
+            "name": "target_x_pct",
+            "type": "number"
+          },
+          {
+            "name": "expected_side",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          [
+            "practice-1",
+            "practice",
+            "pro",
+            "left",
+            "20",
+            "left"
+          ],
+          [
+            "practice-2",
+            "practice",
+            "pro",
+            "right",
+            "80",
+            "right"
+          ],
+          [
+            "practice-3",
+            "practice",
+            "anti",
+            "left",
+            "20",
+            "right"
+          ],
+          [
+            "practice-4",
+            "practice",
+            "anti",
+            "right",
+            "80",
+            "left"
+          ]
+        ]
+      }
+    },
+    "practice-sequence": {
+      "id": "practice-sequence",
+      "type": "lab.flow.Sequence",
+      "title": "Saccade trial",
+      "children": [
+        "practice-fix",
+        "practice-target",
+        "practice-iti"
+      ],
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "practice-fix": {
+      "id": "practice-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Rule and fixation",
+      "content": "<div class=\"oet-rule\">${ parameters.condition.toUpperCase() }</div><div class=\"oet-cross\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "1200"
+    },
+    "practice-target": {
+      "id": "practice-target",
+      "type": "lab.html.Screen",
+      "title": "ET: Peripheral target",
+      "content": "<div class=\"oet-dot\" data-oet-target style=\"left:${ parameters.target_x_pct }%\"></div><div class=\"oet-lateral\" data-oet-region=\"left\" style=\"left:20%\"></div><div class=\"oet-lateral\" data-oet-region=\"right\" style=\"left:80%\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "1600"
+    },
+    "practice-iti": {
+      "id": "practice-iti",
+      "type": "lab.html.Screen",
+      "title": "ET: Inter-trial interval",
+      "content": "<div class=\"oet-blank\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "500"
+    },
+    "test": {
+      "id": "test",
+      "type": "lab.flow.Loop",
+      "title": "Experimental trials (24)",
+      "children": [
+        "test-sequence"
+      ],
+      "parameters": [],
+      "files": [],
+      "responses": [],
+      "messageHandlers": [],
+      "sample": {
+        "mode": "draw-shuffle"
+      },
+      "templateParameters": {
+        "columns": [
+          {
+            "name": "trial_id",
+            "type": "string"
+          },
+          {
+            "name": "phase",
+            "type": "string"
+          },
+          {
+            "name": "condition",
+            "type": "string"
+          },
+          {
+            "name": "target_side",
+            "type": "string"
+          },
+          {
+            "name": "target_x_pct",
+            "type": "number"
+          },
+          {
+            "name": "expected_side",
+            "type": "string"
+          }
+        ],
+        "rows": [
+          [
+            "trial-1",
+            "test",
+            "pro",
+            "left",
+            "20",
+            "left"
+          ],
+          [
+            "trial-2",
+            "test",
+            "pro",
+            "right",
+            "80",
+            "right"
+          ],
+          [
+            "trial-3",
+            "test",
+            "anti",
+            "left",
+            "20",
+            "right"
+          ],
+          [
+            "trial-4",
+            "test",
+            "anti",
+            "right",
+            "80",
+            "left"
+          ],
+          [
+            "trial-5",
+            "test",
+            "pro",
+            "left",
+            "20",
+            "left"
+          ],
+          [
+            "trial-6",
+            "test",
+            "pro",
+            "right",
+            "80",
+            "right"
+          ],
+          [
+            "trial-7",
+            "test",
+            "anti",
+            "left",
+            "20",
+            "right"
+          ],
+          [
+            "trial-8",
+            "test",
+            "anti",
+            "right",
+            "80",
+            "left"
+          ],
+          [
+            "trial-9",
+            "test",
+            "pro",
+            "left",
+            "20",
+            "left"
+          ],
+          [
+            "trial-10",
+            "test",
+            "pro",
+            "right",
+            "80",
+            "right"
+          ],
+          [
+            "trial-11",
+            "test",
+            "anti",
+            "left",
+            "20",
+            "right"
+          ],
+          [
+            "trial-12",
+            "test",
+            "anti",
+            "right",
+            "80",
+            "left"
+          ],
+          [
+            "trial-13",
+            "test",
+            "pro",
+            "left",
+            "20",
+            "left"
+          ],
+          [
+            "trial-14",
+            "test",
+            "pro",
+            "right",
+            "80",
+            "right"
+          ],
+          [
+            "trial-15",
+            "test",
+            "anti",
+            "left",
+            "20",
+            "right"
+          ],
+          [
+            "trial-16",
+            "test",
+            "anti",
+            "right",
+            "80",
+            "left"
+          ],
+          [
+            "trial-17",
+            "test",
+            "pro",
+            "left",
+            "20",
+            "left"
+          ],
+          [
+            "trial-18",
+            "test",
+            "pro",
+            "right",
+            "80",
+            "right"
+          ],
+          [
+            "trial-19",
+            "test",
+            "anti",
+            "left",
+            "20",
+            "right"
+          ],
+          [
+            "trial-20",
+            "test",
+            "anti",
+            "right",
+            "80",
+            "left"
+          ],
+          [
+            "trial-21",
+            "test",
+            "pro",
+            "left",
+            "20",
+            "left"
+          ],
+          [
+            "trial-22",
+            "test",
+            "pro",
+            "right",
+            "80",
+            "right"
+          ],
+          [
+            "trial-23",
+            "test",
+            "anti",
+            "left",
+            "20",
+            "right"
+          ],
+          [
+            "trial-24",
+            "test",
+            "anti",
+            "right",
+            "80",
+            "left"
+          ]
+        ]
+      }
+    },
+    "test-sequence": {
+      "id": "test-sequence",
+      "type": "lab.flow.Sequence",
+      "title": "Saccade trial",
+      "children": [
+        "test-fix",
+        "test-target",
+        "test-iti"
+      ],
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "test-fix": {
+      "id": "test-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Rule and fixation",
+      "content": "<div class=\"oet-rule\">${ parameters.condition.toUpperCase() }</div><div class=\"oet-cross\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "1200"
+    },
+    "test-target": {
+      "id": "test-target",
+      "type": "lab.html.Screen",
+      "title": "ET: Peripheral target",
+      "content": "<div class=\"oet-dot\" data-oet-target style=\"left:${ parameters.target_x_pct }%\"></div><div class=\"oet-lateral\" data-oet-region=\"left\" style=\"left:20%\"></div><div class=\"oet-lateral\" data-oet-region=\"right\" style=\"left:80%\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "1600"
+    },
+    "test-iti": {
+      "id": "test-iti",
+      "type": "lab.html.Screen",
+      "title": "ET: Inter-trial interval",
+      "content": "<div class=\"oet-blank\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "500"
+    },
+    "ready": {
+      "id": "ready",
+      "type": "lab.html.Screen",
+      "title": "Begin test",
+      "content": "<main class=\"oet-instruction\"><div><h2>Practice complete</h2><p>The main task contains 24 trials. Follow the rule on each trial.</p><p>Press Space to continue.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "continue",
+          "event": "keypress",
+          "target": "",
+          "filter": "Space"
+        }
+      ],
+      "messageHandlers": []
+    }
+  },
+  "files": {
+    "files": {
+      "index.html": {
+        "content": "data:text/html,%3C!doctype%20html%3E%0A%3Chtml%20lang%3D%22en%22%3E%3Chead%3E%3Cmeta%20charset%3D%22utf-8%22%3E%3Cmeta%20name%3D%22viewport%22%20content%3D%22width%3Ddevice-width%2C%20initial-scale%3D1%22%3E%3Ctitle%3EOpenEyeTrack%20lab.js%20experiment%3C%2Ftitle%3E%0A%24%7B%20header%20%7D%0A%3C%2Fhead%3E%3Cbody%3E%3Cdiv%20class%3D%22container%20fullscreen%22%20data-labjs-section%3D%22main%22%3E%3Cmain%20class%3D%22content-vertical-center%20content-horizontal-center%22%3E%3Cp%3ELoading%20experiment%E2%80%A6%3C%2Fp%3E%3C%2Fmain%3E%3C%2Fdiv%3E%3C%2Fbody%3E%3C%2Fhtml%3E",
+        "source": "library"
+      },
+      "style.css": {
+        "content": "data:text/css,body%20%7Bbackground%3A%23f4f6f8%3Bcolor%3A%23172033%3B%7D%20.oet-instruction%7Bposition%3Afixed%3Binset%3A0%3Bdisplay%3Agrid%3Bplace-items%3Acenter%3Btext-align%3Acenter%3Bpadding%3A5vw%3Bfont%3A24px%20system-ui%3B%7D%20.oet-instruction%3Ediv%7Bmax-width%3A900px%3B%7D%20.oet-cross%7Bposition%3Afixed%3Bleft%3A50%25%3Btop%3A50%25%3Btransform%3Atranslate(-50%25%2C-50%25)%3Bfont%3A700%2064px%20Arial%2Csans-serif%3Bcolor%3A%23172033%3B%7D%20.oet-rule%7Bposition%3Afixed%3Bleft%3A50%25%3Btop%3Acalc(50%25%20-%2095px)%3Btransform%3Atranslate(-50%25%2C-50%25)%3Bfont%3Abold%2032px%20system-ui%3B%7D%20.oet-dot%7Bposition%3Afixed%3Btop%3A50%25%3Bwidth%3A38px%3Bheight%3A38px%3Bborder-radius%3A50%25%3Bbackground%3A%23172033%3Btransform%3Atranslate(-50%25%2C-50%25)%3B%7D%20.oet-lateral%7Bposition%3Afixed%3Btop%3A30%25%3Bheight%3A40%25%3Bwidth%3A22%25%3Btransform%3AtranslateX(-50%25)%3Bpointer-events%3Anone%3B%7D%20.oet-blank%7Bposition%3Afixed%3Binset%3A0%3B%7D",
+        "source": "library"
+      }
+    },
+    "bundledFiles": {
+      "lib/lab.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.js.map": {
+        "type": "text/plain"
+      },
+      "lib/lab.fallback.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.legacy.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.legacy.js.map": {
+        "type": "text/plain"
+      },
+      "lib/lab.css": {
+        "type": "text/css"
+      },
+      "lib/loading.svg": {
+        "type": "image/svg+xml"
+      }
+    }
+  }
+}
