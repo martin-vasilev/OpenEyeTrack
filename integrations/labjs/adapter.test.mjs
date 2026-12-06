@@ -111,3 +111,57 @@ assert.throws(()=>new OpenEyeTrackLabAdapter({preset:'custom',customCalibration:
 assert.throws(()=>new OpenEyeTrackLabAdapter({preset:'unknown'}),/Unknown calibration preset/);
 assert.throws(()=>new OpenEyeTrackLabAdapter({retryPreset:'unknown'}),/Unknown calibration preset/);
 console.log('All 25 supported custom combinations and preset/retry checks passed.');
+
+const loadTemplate=name=>JSON.parse(readFileSync(new URL('./templates/'+name+'.study.json',import.meta.url),'utf8'));
+for (const name of ['pro-anti-saccade','provo-large-print-reading','scene-viewing']) {
+  const s=loadTemplate(name);
+  assert.deepEqual(s.version,[20,2,4]);
+  const seen=new Set();
+  function visit(id){
+    assert.ok(s.components[id],'Missing component '+id);
+    assert.ok(!seen.has(id),'Duplicate component reference '+id);
+    seen.add(id);
+    for(const child of s.components[id].children??[]) visit(child);
+    for(const h of s.components[id].messageHandlers??[]) new AsyncFunction(h.code);
+  }
+  visit('root');
+  assert.equal(seen.size,Object.keys(s.components).length);
+  assert.equal(s.components['5'].parameters.length,4);
+  assert.ok(s.components.root.messageHandlers[0].code.includes('setup.parameters'));
+}
+const pro=loadTemplate('pro-anti-saccade');
+assert.equal(pro.components.practice.templateParameters.rows.length,4);
+assert.equal(pro.components.test.templateParameters.rows.length,24);
+const counts={};
+for (const [id,phase,condition,side,x,expected] of pro.components.test.templateParameters.rows) {
+  assert.equal(phase,'test');
+  assert.equal(expected,condition==='pro'?side:side==='left'?'right':'left');
+  assert.equal(x,side==='left'?'20':'80');
+  counts[condition+side]=(counts[condition+side]??0)+1;
+}
+assert.deepEqual(Object.values(counts),[6,6,6,6]);
+const reading=loadTemplate('provo-large-print-reading');
+const pages=Object.values(reading.components).filter(c=>c.title==='ET: Read page');
+assert.equal(pages.length,10);
+for(const c of pages) {
+  const lines=c.parameters.find(p=>p.name==='page_text').value.split('\n');
+  assert.ok(lines.length>=2 && lines.length<=3);
+  assert.ok(lines.every(l=>l.length<=31));
+  assert.equal((c.content.match(/data-oet-region="line-/g)??[]).length,lines.length);
+}
+assert.equal(Object.values(reading.components).filter(c=>c.title==='ET: Comprehension').length,3);
+const scene=loadTemplate('scene-viewing');
+assert.equal(scene.components['scene-block'].children.length,6);
+for(const id of scene.components['scene-block'].children) {
+  const view=scene.components[id+'-view'];
+  assert.equal(view.timeout,'5000');
+  assert.ok(view.content.includes('<svg'));
+  assert.ok(view.content.includes('data-oet-region="left-half"'));
+  assert.ok(view.content.includes('data-oet-region="right-half"'));
+}
+const regionAdapter=new OpenEyeTrackLabAdapter({timingDiagnostics:false});
+regionAdapter.runtime={sendMessage(){}};
+globalThis.document={querySelector:selector=>selector==='[data-labjs-section="main"]'?{querySelectorAll:()=>[{getAttribute:()=> 'line-1',getBoundingClientRect:()=>({left:10,top:20,width:100,height:40})}]}:null};
+regionAdapter.marker(mk('ET: Read page'),'test-id','show',100);
+assert.deepEqual(regionAdapter.markers[0].regions,[{id:'line-1',left:10,top:20,width:100,height:40}]);
+console.log('All three study template structural tests, trial balance, reading layout and AOI geometry checks passed.');
