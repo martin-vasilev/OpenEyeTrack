@@ -68,6 +68,8 @@ export interface OpenEyeTrackSetupOptions {
 
 export interface OpenEyeTrackRuntimeOptions {
   video: HTMLVideoElement;
+  /** Enable optional pipeline and feature timestamp fields in recorded samples. */
+  recordDiagnostics?: boolean;
   /**
    * Optional host-provided calibration target. Omit this to let the SDK create
    * and manage its own full-screen setup/calibration UI.
@@ -163,7 +165,7 @@ export class OpenEyeTrackRuntime {
     });
     this.config = cloneConfig(options.calibrationConfig ?? defaultCalibrationConfig());
     this.sessionData = options.sessionData ?? new SessionDataManager();
-    this.core = new OpenEyeTrack(options.video);
+    this.core = new OpenEyeTrack(options.video, options.recordDiagnostics);
     if (options.calibrationTarget) {
       this.calibrationTarget = options.calibrationTarget;
     } else {
