@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.4.16 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.4.17 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.4.16';
+export const ADAPTER_VERSION = '0.4.17';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -425,6 +425,8 @@ export class OpenEyeTrackLabAdapter {
     this.markers = [];
     this.counter = 0;
     this.readingPassageCounter = 0;
+    this.practicePassageCounter = 0;
+    this.prolificId = null;
     this.enteredFullscreen = false;
     this.recording = false;
     this.attached = new WeakSet();
@@ -639,6 +641,7 @@ export class OpenEyeTrackLabAdapter {
   marker(component, id, phase, frameTime=null, readingContext=null) {
     const timestamp = now();
     const marker = {id,phase,title:component.options.title ?? '',timestamp,performanceMs:timestamp-performance.timeOrigin,frameTimeMs:frameTime,frameEpochMs:Number.isFinite(frameTime)?performance.timeOrigin+frameTime:null,callbackDelayMs:Number.isFinite(frameTime)?timestamp-performance.timeOrigin-frameTime:null};
+    if (component.parameters?.phase === 'practice' || readingContext?.practice) marker.practice = true;
     if (phase === 'show') {
       const target = component.options.el?.querySelector?.('[data-oet-target]') ?? document.querySelector('[data-labjs-section="main"] [data-oet-target]');
       if (target) {
@@ -682,10 +685,18 @@ export class OpenEyeTrackLabAdapter {
         cumulativeWords+=readingWordCount(page.content);
         return offset;
       }):[];
-      const passageOrder=++this.readingPassageCounter;
+      const practice=component.parameters?.phase==='practice';
+      const guided=practice&&component.parameters?.practice_guided===true;
+      const guide=guided?reader.querySelector('[data-oet-practice-guide]'):null;
+      if(guided&&(!guide||pages.length!==2))throw Error('Guided practice needs two pages and a prompt');
+      const steps=['ArrowRight','ArrowLeft','ArrowRight','ArrowRight'];
+      const prompts=['Press the Right Arrow (→) to turn the page.','Now press the Left Arrow (←) to return to page 1.','Press the Right Arrow (→) again.','Press the Right Arrow (→) on the last page to finish.'];
+      let step=0;
+      const passageOrder=practice?null:++this.readingPassageCounter;
+      const practiceOrder=practice?++this.practicePassageCounter:null;
       const visits = new Map();
       let index = 0, active = null, sequence = 0, finished = false;
-      const virtual = {options:{title:'ET: Read page',el:mount}};
+      const virtual = {options:{title:practice?'ET: Practice page':'ET: Read page',el:mount},parameters:component.parameters};
       const present = (next, direction) => {
         index = next;
         const page = pages[index];
@@ -698,7 +709,7 @@ export class OpenEyeTrackLabAdapter {
         // DOM insertion timestamp, not a physical screen-onset measurement.
         this.marker(virtual,id,'show',null,wordAois?{
           itemId:component.parameters.provo_item_id,page:index+1,visit:count,passageOrder,
-          passageOffset:passageOffsets[index]
+          passageOffset:passageOffsets[index],practice
         }:null);
         const lines = Array.from(mount.querySelectorAll('.oet-reading-line')).map(x=>x.textContent);
         active = {id,page:index+1,visit:count,visit_order:++sequence,
@@ -710,7 +721,8 @@ export class OpenEyeTrackLabAdapter {
         this.marker(virtual,active.id,'end');
         this.runtime.setTrial(null);
         component.options.datastore.commit({
-          sender:'ET: Read page',sender_type:'oet.ReadingPage',
+          sender:practice?'ET: Practice page':'ET: Read page',sender_type:'oet.ReadingPage',
+          phase:practice?'practice':'experimental',practice_order:practiceOrder,
           oet_component_id:active.id,oet_session_id:this.sessionId,
           source_corpus:component.parameters.source_corpus,
           provo_item_id:component.parameters.provo_item_id,
@@ -727,6 +739,11 @@ export class OpenEyeTrackLabAdapter {
         if (finished || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
             !['ArrowLeft','ArrowRight'].includes(event.key)) return;
         event.preventDefault();
+        if(guided){
+          if(event.key!==steps[step])return;
+          step++;
+          if(step<steps.length)guide.textContent=prompts[step];
+        }
         if (event.key==='ArrowLeft') {
           if(index===0)return;
           endVisit('back');present(index-1,'back');
@@ -745,6 +762,7 @@ export class OpenEyeTrackLabAdapter {
         dispose=null;
       };
       this.readingDisposers.add(dispose);
+      if(guided)guide.textContent=prompts[0];
       present(0,'start');
       document.addEventListener('keydown',key);
       component.on('end', () => {
@@ -1052,6 +1070,36 @@ export class OpenEyeTrackLabAdapter {
       await component.end('drift check complete');
     });
   }
+  attachProlificId(component) {
+    let dispose=null;
+    component.on('show',()=>{
+      if(dispose)return;
+      const form=component.options.el.querySelector('[data-oet-prolific-form]');
+      const input=form?.querySelector('input[name="prolific_id"]');
+      const status=form?.querySelector('[data-oet-prolific-status]');
+      const button=form?.querySelector('button[type="submit"]');
+      if(!form||!input||!status||!button)throw Error('Missing Prolific ID form');
+      const supplied=new URLSearchParams(location.search).get('PROLIFIC_PID')?.trim()??'';
+      input.value=supplied;
+      if(supplied)status.textContent='Your ID was filled from the study link. Please confirm it.';
+      let submitted=false;
+      const submit=event=>{
+        event.preventDefault();
+        if(submitted)return;
+        const id=input.value.trim();
+        if(!id||/\s/.test(id)||id.length>128){status.textContent='Please enter your Prolific ID without spaces.';input.focus();return;}
+        submitted=true;button.disabled=true;
+        this.prolificId=id;
+        Object.assign(component.data,{prolific_id:id,oet_session_id:this.sessionId,prolific_id_source:supplied&&id===supplied?'url_confirmed':'manual'});
+        dispose?.();
+        void component.end('Prolific ID confirmed');
+      };
+      dispose=()=>{form.removeEventListener('submit',submit);this.readingDisposers.delete(dispose);dispose=null;};
+      this.readingDisposers.add(dispose);
+      form.addEventListener('submit',submit);
+      component.on('end',()=>dispose?.());
+    });
+  }
   attach(root) {
     // Run after root preparation: loop clones are now in options.content,
     // not the unexecuted template. No per-screen scripts needed.
@@ -1064,6 +1112,9 @@ export class OpenEyeTrackLabAdapter {
       // A dedicated setup screen can follow ordinary consent/instruction screens.
       // Do not await calibration in before:run, which would delay rendering
       // with a stale frame timestamp. This screen has no timeout or responses.
+      if (component.options.title === 'OET: Prolific ID') {
+        this.attachProlificId(component); return;
+      }
       if (component.options.title === this.options.setupTitle) {
         // Overlap SDK/guide loading with consent and instruction screens.
         // A failed early preload is retried by setup(), which reports errors.
@@ -1134,7 +1185,7 @@ export class OpenEyeTrackLabAdapter {
       const samples = this.runtime.getRecordingData();
       const messages = this.runtime.getMessages();
       const sampleExport=prepareSampleExport(samples,this.options);
-      const metadata = {adapterVersion:ADAPTER_VERSION,readingBreakSettings:this.readingBreakConfig,readingBreakEvents:this.readingBreakEvents,incompleteReason:this.incompleteReason,headSettings:this.headConfig,headEvents:this.headEvents,headReferenceDistance:this.headReferenceDistance??null,driftSettings:this.driftConfig,driftSlots:this.driftSlot,driftChecks:this.driftCounter,fullscreenRequired:this.options.requireFullscreen,fullscreenEnteredByStudy:this.enteredFullscreen,sampleSchema:sampleExport.schema,recordingSettings:{recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
+      const metadata = {adapterVersion:ADAPTER_VERSION,prolificId:this.prolificId,readingBreakSettings:this.readingBreakConfig,readingBreakEvents:this.readingBreakEvents,incompleteReason:this.incompleteReason,headSettings:this.headConfig,headEvents:this.headEvents,headReferenceDistance:this.headReferenceDistance??null,driftSettings:this.driftConfig,driftSlots:this.driftSlot,driftChecks:this.driftCounter,fullscreenRequired:this.options.requireFullscreen,fullscreenEnteredByStudy:this.enteredFullscreen,sampleSchema:sampleExport.schema,recordingSettings:{recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
       this.result = {metadata,samples,messages,markers:this.markers};
       // Commit before root completion, so native lab.js transmit / JATOS
       // export sees gaze records in the same data array as behavioural rows.
