@@ -318,7 +318,20 @@ export class OpenEyeTrackRuntime {
 
     const ui = this.ensureSetupUi();
     const config = cloneConfig(options.config ?? this.config);
-    const totalRuns = Math.max(1, Math.min(5, Math.round(config.repetitions)));
+    const totalRuns = config.headPoseCount === undefined && config.headPoseVariation
+      ? 5 : Math.max(1, Math.min(5, Math.round(config.repetitions)));
+    const willValidate = options.validate !== false;
+    const nominalRoundMs = config.points * (config.settleMs + config.sampleMs);
+    let roundStartedMs: number | null = null;
+    let completedRoundMs = 0, completedRounds = 0;
+    const finishRound = () => {
+      if (roundStartedMs === null) return;
+      completedRoundMs += Math.max(0, performance.now() - roundStartedMs);
+      completedRounds++;
+      roundStartedMs = null;
+    };
+    const estimatedRoundMs = () => completedRounds
+      ? completedRoundMs / completedRounds : nominalRoundMs;
 
     try {
       await ui.intro(
@@ -335,13 +348,16 @@ export class OpenEyeTrackRuntime {
       const calibration = await this.calibrate({
         config,
         beforeRound: async (round, pose) => {
+          finishRound();
+          if (round === 0) {
+            await ui.fixationInstructions(config, totalRuns, willValidate);
+          } else {
+            await ui.roundBreak(round, totalRuns,
+              (totalRuns - round + (willValidate ? 1 : 0)) * estimatedRoundMs());
+          }
           if (options.beforeRound) {
             await options.beforeRound(round, pose);
-            ui.showCalibration(round, totalRuns, pose);
-            return;
-          }
-
-          if ((config.headPoseCount ?? 1) > 1 && round > 0) {
+          } else if ((config.headPoseCount ?? (config.headPoseVariation ? 5 : 1)) > 1 && round > 0) {
             await ui.guidePose(
               round,
               totalRuns,
@@ -349,14 +365,15 @@ export class OpenEyeTrackRuntime {
               baselineFace,
               () => this.latestFace
             );
-          } else {
-            ui.showCalibration(round, totalRuns, pose);
           }
+          ui.showCalibration(round, totalRuns, pose);
+          roundStartedMs = performance.now();
         },
         beforePursuit: async () => {
+          finishRound();
           if (options.beforePursuit) {
             await options.beforePursuit();
-            ui.showProgress("Smooth-pursuit calibration · follow the target");
+            ui.showCalibration(0, 1, "centre");
             return;
           }
 
@@ -373,9 +390,10 @@ export class OpenEyeTrackRuntime {
         }
       });
 
+      finishRound();
       let validation: ValidationResult | null = null;
-      if (options.validate !== false) {
-        ui.showValidation();
+      if (willValidate) {
+        await ui.validationInstructions(estimatedRoundMs());
         validation = await this.validate();
       }
 
