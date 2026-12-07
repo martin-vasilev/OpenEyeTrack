@@ -18,7 +18,8 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; }
 <script src="https://cdn.jsdelivr.net/npm/lab.js@20.2.4/dist/lab.js"></script>
 </head>
 <body>
-<section id="controls">
+<p id="loading" role="status" style="text-align:center;padding:24px">Preparing webcam calibration…</p>
+<section id="controls" hidden>
 <h1>OpenEyeTrack × lab.js pilot</h1>
 <p>Start the camera, complete calibration, then follow five targets shown by lab.js. Gaze and behavioural records stay in this browser until you download them.</p>
 <div id="preparation-guide"></div>
@@ -32,7 +33,7 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; }
 <main id="stage" data-labjs-section="main" hidden></main>
 <script type="module">
 const $ = id => document.getElementById(id);
-const status = message => { $('status').textContent = message; };
+const status = message => { $('status').textContent = message; if($('controls').hidden) $('loading').textContent=message; };
 const base = new URL('../../sdk/0.3.0/', location.href);
 const positions = [[50,50],[16,18],[84,18],[16,82],[84,82]];
 let tracker, result, store, behavioralCsv, busy = false;
@@ -48,12 +49,14 @@ function saveFile(name, text, type) {
 }
 try {
   if (!window.lab?.html?.Screen) throw new Error('lab.js library failed to load');
-  const sdk = await import(new URL('openeyetrack.es.js?prep=0.4.11',base).href);
+  const sdk = await import(new URL('openeyetrack.es.js?prep=0.4.12',base).href);
   $('preparation-guide').innerHTML = sdk.calibrationPreparationMarkup();
   const manifest = await fetch(new URL('sdk-manifest.json',base)).then(r => {if(!r.ok) throw new Error('SDK manifest HTTP '+r.status); return r.json();});
   if (String(sdk.OPEN_EYE_TRACK_API_VERSION) !== '1' || String(manifest.experimentApiVersion) !== '1') throw new Error('Unexpected SDK API version');
   tracker = new sdk.OpenEyeTrackRuntime({video:$('camera'),assetBaseUrl:base.href});
   status('Pilot revision '+PILOT_REVISION+' · SDK '+manifest.packageVersion+' / API v1; lab.js 20.2.4; crossOriginIsolated='+window.crossOriginIsolated);
+  $('loading').hidden = true;
+  $('controls').hidden = false;
   $('start').disabled = false;
   $('start').onclick = async () => {
     if (busy) return;
