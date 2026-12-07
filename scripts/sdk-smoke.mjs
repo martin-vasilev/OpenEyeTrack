@@ -4,6 +4,7 @@ import {
   createOpenEyeTrack,
   defaultCalibrationConfig,
   targetProgressFill,
+  validationTargetOrder,
   formatDotDuration,
   calibrationPreparationMarkup,
   evaluateNeutralHeadPosition,
@@ -103,3 +104,20 @@ if (targetProgressFill(0,13)!=="rgb(255, 255, 255)" || targetProgressFill(12,13)
 if (targetProgressFill(6,13)!=="rgb(239, 249, 247)") throw new Error("Unexpected midpoint tint");
 if (formatDotDuration(83200)!=="1 min 25 sec" || formatDotDuration(20800)!=="25 sec") throw new Error("Unexpected dot viewing estimate");
 console.log("Calibration presentation progress and time formatting passed.");
+
+// Deterministic RNG stubs exercise distinct permutations without flaky tests.
+const savedRandom = Math.random;
+try {
+  for (const count of [5,9,13,15,25]) {
+    Math.random = () => 0.999999;
+    const canonical = validationTargetOrder(count);
+    Math.random = () => 0;
+    const shuffled = validationTargetOrder(count);
+    if (canonical.length !== count || shuffled.length !== count || new Set(shuffled.map(p=>p.join(','))).size !== count) throw new Error("Invalid validation grid count");
+    if (JSON.stringify(canonical.map(p=>p.join(',')).sort()) !== JSON.stringify(shuffled.map(p=>p.join(',')).sort())) throw new Error("Validation grid locations changed");
+    if (JSON.stringify(canonical) === JSON.stringify(shuffled)) throw new Error("Validation order was not shuffled");
+    Math.random = () => 0.999999;
+    if (JSON.stringify(validationTargetOrder(count)) !== JSON.stringify(canonical)) throw new Error("Validation shuffle mutated the original grid");
+  }
+} finally { Math.random = savedRandom; }
+console.log("Randomised validation target order, fixed grid coverage and fresh copies passed.");
