@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.4.0 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.4.1 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.4.0';
+export const ADAPTER_VERSION = '0.4.1';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -155,6 +155,7 @@ export class OpenEyeTrackLabAdapter {
     this.counter = 0;
     this.recording = false;
     this.attached = new WeakSet();
+    this.readingDisposers = new Set();
     this.pagehide = () => this.close();
   }
   async initialize() {
@@ -322,6 +323,84 @@ export class OpenEyeTrackLabAdapter {
     this.markers.push(marker);
     this.runtime.sendMessage('COMPONENT_'+phase.toUpperCase()+' '+id);
   }
+  // A paginated passage is one lab.js screen, but every visit gets its own
+  // gaze trial ID, marker set and behavioral row (including revisits).
+  attachReadingPassage(component) {
+    let dispose = null;
+    component.on('show', () => {
+      if (!this.recording || dispose) return;
+      const el = component.options.el;
+      const reader = el.querySelector('[data-oet-reader]');
+      const pages = Array.from(reader.querySelectorAll('template[data-oet-page]'));
+      const mount = reader.querySelector('[data-oet-page-mount]');
+      if (!pages.length || !mount) throw new Error('Reading passage has no pages');
+      const visits = new Map();
+      let index = 0, active = null, sequence = 0, finished = false;
+      const virtual = {options:{title:'ET: Read page',el:mount}};
+      const present = (next, direction) => {
+        index = next;
+        const page = pages[index];
+        const id = this.sessionId+':'+(++this.counter);
+        const count = (visits.get(index)??0)+1;
+        visits.set(index,count);
+        this.runtime.setTrial(id);
+        this.marker(virtual,id,'run');
+        mount.replaceChildren(page.content.cloneNode(true));
+        // DOM insertion timestamp, not a physical screen-onset measurement.
+        this.marker(virtual,id,'show');
+        const lines = Array.from(mount.querySelectorAll('.oet-reading-line')).map(x=>x.textContent);
+        active = {id,page:index+1,visit:count,visit_order:++sequence,
+          navigation_in:direction,start:performance.now(),lines};
+      };
+      const endVisit = direction => {
+        if (!active) return;
+        const end = performance.now();
+        this.marker(virtual,active.id,'end');
+        this.runtime.setTrial(null);
+        component.options.datastore.commit({
+          sender:'ET: Read page',sender_type:'oet.ReadingPage',
+          oet_component_id:active.id,oet_session_id:this.sessionId,
+          source_corpus:component.parameters.source_corpus,
+          provo_item_id:component.parameters.provo_item_id,
+          page_count:pages.length,page:active.page,page_visit:active.visit,
+          page_visit_order:active.visit_order,navigation_in:active.navigation_in,
+          navigation_out:direction,line_count:active.lines.length,
+          page_text:active.lines.join('\n'),duration:end-active.start,
+          time_show:active.start,time_end:end,time_commit:performance.now(),
+          ended_on:'navigation',timestamp:new Date().toISOString()
+        });
+        active=null;
+      };
+      const key = event => {
+        if (finished || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
+            !['ArrowLeft','ArrowRight'].includes(event.key)) return;
+        event.preventDefault();
+        if (event.key==='ArrowLeft') {
+          if(index===0)return;
+          endVisit('back');present(index-1,'back');
+        } else {
+          endVisit('forward');
+          if(index+1<pages.length)present(index+1,'forward');
+          else {
+            finished=true;dispose?.();
+            void component.end('reading complete');
+          }
+        }
+      };
+      dispose = () => {
+        document.removeEventListener('keydown',key);
+        this.readingDisposers.delete(dispose);
+        dispose=null;
+      };
+      this.readingDisposers.add(dispose);
+      present(0,'start');
+      document.addEventListener('keydown',key);
+      component.on('end', () => {
+        if(active && this.recording)endVisit('component_end');
+        dispose?.();
+      });
+    });
+  }
   attach(root) {
     // Run after root preparation: loop clones are now in options.content,
     // not the unexecuted template. No per-screen scripts needed.
@@ -353,6 +432,9 @@ export class OpenEyeTrackLabAdapter {
           }
         });
         return;
+      }
+      if (component.options.title === 'OET: Reading passage') {
+        this.attachReadingPassage(component); return;
       }
       if (!String(component.options.title ?? '').startsWith(this.options.titlePrefix)) return;
       let id = null;
@@ -418,6 +500,7 @@ export class OpenEyeTrackLabAdapter {
   getRecordingData() { return this.result?.samples ?? []; }
   sendMessage(text) { if (this.recording) this.runtime.sendMessage(String(text)); }
   close() {
+    for (const dispose of this.readingDisposers) dispose();
     this.recording = false;
     this.stopTiming();
     this.runtime?.close();
