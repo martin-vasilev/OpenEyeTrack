@@ -32,6 +32,7 @@ export class DefaultSetupUI {
   private readonly title: HTMLHeadingElement;
   private readonly message: HTMLParagraphElement;
   private readonly metrics: HTMLDivElement;
+  private readonly instructionDemo: HTMLDivElement;
   private readonly primary: HTMLButtonElement;
   private readonly secondary: HTMLButtonElement;
   private readonly progress: HTMLDivElement;
@@ -83,7 +84,7 @@ export class DefaultSetupUI {
         .oet-sdk-metric span{display:block;color:#64748b;font-size:.78rem;font-weight:700}
         .oet-sdk-metric strong{display:block;margin-top:4px;font-size:1.15rem}
         .oet-sdk-target{--target-size:34px;--target-color:#172033;position:fixed;z-index:2147483300;width:var(--target-size);height:var(--target-size);margin-left:calc(var(--target-size)/-2);margin-top:calc(var(--target-size)/-2);box-sizing:border-box}
-        .oet-sdk-target[data-shape="bullseye"],.oet-sdk-target[data-shape="circle"]{border:3px solid var(--target-color);border-radius:50%;background:white}
+        .oet-sdk-target[data-shape="bullseye"],.oet-sdk-target[data-shape="circle"]{border:3px solid var(--target-color);border-radius:50%;background:var(--oet-target-fill,white)}
         .oet-sdk-target[data-shape="bullseye"] span{position:absolute;width:22%;height:22%;left:39%;top:39%;border-radius:50%;background:var(--target-color)}
         .oet-sdk-target[data-shape="circle"] span{display:none}
         .oet-sdk-target[data-shape="dot"]{border-radius:50%;background:var(--target-color);transform:scale(.45)}
@@ -92,7 +93,9 @@ export class DefaultSetupUI {
         .oet-sdk-target[data-shape="cross"]::before{left:45%;top:0;width:10%;height:100%}
         .oet-sdk-target[data-shape="cross"]::after{left:0;top:45%;width:100%;height:10%}
         .oet-sdk-target[data-shape="cross"] span{display:none}
-        .oet-sdk-setup-root[hidden]{display:none!important}
+        .oet-sdk-setup-root[hidden],.oet-sdk-setup-root [hidden]{display:none!important}
+        .oet-sdk-instruction-demo{display:grid;place-items:center;margin:18px auto;width:74px;height:74px;border:4px solid #172033;border-radius:50%;background:white}
+        .oet-sdk-instruction-demo::after{content:"";width:14px;height:14px;border-radius:50%;background:#172033}
         @media(max-width:600px){.oet-sdk-setup-card{padding:22px}.oet-sdk-metrics{grid-template-columns:1fr}}
       </style>
       <div class="oet-sdk-setup-shell">
@@ -109,6 +112,7 @@ export class DefaultSetupUI {
             <canvas class="oet-sdk-pose-canvas" hidden></canvas>
             <div class="oet-sdk-readiness">Checking camera…</div>
           </div>
+          <div class="oet-sdk-instruction-demo" aria-hidden="true" hidden></div>
           <div class="oet-sdk-metrics" hidden></div>
           <div class="oet-sdk-actions">
             <button class="oet-sdk-button oet-sdk-secondary" type="button">Cancel</button>
@@ -127,6 +131,7 @@ export class DefaultSetupUI {
     this.title = this.root.querySelector<HTMLHeadingElement>(".oet-sdk-title")!;
     this.message = this.root.querySelector<HTMLParagraphElement>(".oet-sdk-message")!;
     this.metrics = this.root.querySelector<HTMLDivElement>(".oet-sdk-metrics")!;
+    this.instructionDemo = this.root.querySelector<HTMLDivElement>(".oet-sdk-instruction-demo")!;
     this.primary = this.root.querySelector<HTMLButtonElement>(".oet-sdk-primary")!;
     this.secondary = this.root.querySelector<HTMLButtonElement>(".oet-sdk-secondary")!;
     this.progress = this.root.querySelector<HTMLDivElement>(".oet-sdk-progress")!;
@@ -205,6 +210,8 @@ export class DefaultSetupUI {
   }
 
   showProgress(message: string): void {
+    this.target.hidden = true;
+    this.instructionDemo.hidden = true;
     this.mount();
     this.neutralGuide.hidden = true;
     this.releasePreview();
@@ -214,16 +221,76 @@ export class DefaultSetupUI {
     this.progress.textContent = message;
   }
 
-  showCalibration(round: number, total: number, pose: CalibrationHeadPose): void {
+  /** Blank field during active target presentation. The controller alone reveals the dot. */
+  showCalibration(_round: number, _total: number, _pose: CalibrationHeadPose): void {
+    this.target.hidden = true;
     this.mount();
     this.neutralGuide.hidden = true;
     this.releasePreview();
     this.primary.hidden = false;
     this.poseCanvas.hidden = true;
+    this.instructionDemo.hidden = true;
     this.root.hidden = false;
     this.card.hidden = true;
-    this.progress.hidden = false;
-    this.progress.textContent = `Calibration run ${round + 1} of ${total} · ${poseLabel(pose)} · Look at the centre of each dot`;
+    this.progress.hidden = true;
+    this.progress.textContent = "";
+  }
+
+  async fixationInstructions(config: CalibrationConfig, rounds: number, validate: boolean): Promise<void> {
+    this.target.hidden = true;
+    this.mount();
+    this.root.hidden = false;
+    this.card.hidden = false;
+    this.progress.hidden = true;
+    this.metrics.hidden = true;
+    this.neutralGuide.hidden = true;
+    this.poseCanvas.hidden = true;
+    this.preview.parentElement!.hidden = true;
+    this.releasePreview();
+    this.instructionDemo.hidden = config.target.shape !== "bullseye";
+    this.eyebrow.textContent = "Calibration";
+    this.title.textContent = "Look at each dot";
+    this.message.textContent =
+      "Look directly at the centre of each dot. Keep your eyes on it until it moves, then look at the next dot. Keep your head comfortably still. Blink naturally. " +
+      `There are ${rounds} calibration grid${rounds === 1 ? "" : "s"} of ${config.points} dots${validate ? " and one final accuracy check" : ""}. Allow about ${formatDotDuration((rounds + (validate ? 1 : 0)) * config.points * (config.settleMs + config.sampleMs))} of dot viewing at the planned pace; slower devices may take longer.`;
+    this.primary.hidden = false;
+    this.primary.disabled = false;
+    this.primary.textContent = "Start calibration";
+    this.secondary.hidden = false;
+    this.secondary.textContent = "Cancel";
+    try { await this.waitForPrimaryOrCancel(); }
+    finally { this.instructionDemo.hidden = true; }
+  }
+
+  /** Brief progress information ONLY when there is no target on screen. */
+  async roundBreak(completed: number, total: number, remainingMs: number): Promise<void> {
+    this.showProgress(`${completed} of ${total} calibration grids complete · about ${formatDotDuration(remainingMs)} of dots left`);
+    await new Promise<void>(resolve => setTimeout(resolve, 1500));
+    this.progress.hidden = true;
+  }
+
+  async validationInstructions(estimatedMs: number): Promise<void> {
+    this.target.hidden = true;
+    this.mount();
+    this.root.hidden = false;
+    this.card.hidden = false;
+    this.progress.hidden = true;
+    this.metrics.hidden = true;
+    this.instructionDemo.hidden = true;
+    this.neutralGuide.hidden = true;
+    this.poseCanvas.hidden = true;
+    this.preview.parentElement!.hidden = true;
+    this.releasePreview();
+    this.eyebrow.textContent = "Final accuracy check";
+    this.title.textContent = "One last set of dots";
+    this.message.textContent = `Calibration is complete. Look at the centre of each dot and hold your gaze until it moves. This final check takes about ${formatDotDuration(estimatedMs)} at the current pace.`;
+    this.primary.hidden = false;
+    this.primary.disabled = false;
+    this.primary.textContent = "Start accuracy check";
+    this.secondary.hidden = false;
+    this.secondary.textContent = "Cancel";
+    await this.waitForPrimaryOrCancel();
+    this.showValidation();
   }
 
   async guidePose(
@@ -335,20 +402,12 @@ export class DefaultSetupUI {
     this.primary.disabled = false;
     await this.waitForPrimaryOrCancel(false);
     this.card.hidden = true;
-    this.progress.hidden = false;
-    this.progress.textContent = "Smooth-pursuit calibration · follow the target";
+    this.progress.hidden = true;
+    this.progress.textContent = "";
   }
 
   showValidation(): void {
-    this.mount();
-    this.neutralGuide.hidden = true;
-    this.releasePreview();
-    this.primary.hidden = false;
-    this.poseCanvas.hidden = true;
-    this.root.hidden = false;
-    this.card.hidden = true;
-    this.progress.hidden = false;
-    this.progress.textContent = "Validation · keep looking at the centre of each dot";
+    this.showCalibration(0, 1, "centre");
   }
 
   async results(validation: ValidationResult | null): Promise<void> {
@@ -385,6 +444,8 @@ export class DefaultSetupUI {
   }
 
   async error(error: unknown): Promise<void> {
+    this.target.hidden = true;
+    this.instructionDemo.hidden = true;
     this.mount();
     this.neutralGuide.hidden = true;
     this.releasePreview();
@@ -407,6 +468,7 @@ export class DefaultSetupUI {
 
   hide(): void {
     this.target.hidden = true;
+    this.instructionDemo.hidden = true;
     this.poseCanvas.hidden = true;
     this.neutralGuide.hidden = true;
     this.neutralGuide.classList.remove("ready");
@@ -482,8 +544,11 @@ function metric(label: string, value: string): string {
   return `<div class="oet-sdk-metric"><span>${escapeHtml(label)}</span><strong>${escapeHtml(value)}</strong></div>`;
 }
 
-function poseLabel(pose: CalibrationHeadPose): string {
-  return pose === "centre" ? "centre head position" : `${pose} head position`;
+/** Rounded estimate for participant instructions, not a promised deadline. */
+export function formatDotDuration(ms: number): string {
+  const seconds = Math.max(5, Math.ceil(ms / 5000) * 5);
+  const minutes = Math.floor(seconds / 60), remainder = seconds % 60;
+  return minutes ? `${minutes} min${remainder ? ` ${remainder} sec` : ""}` : `${seconds} sec`;
 }
 
 function poseTitle(pose: CalibrationHeadPose): string {
