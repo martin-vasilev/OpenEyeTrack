@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.4.5 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.4.6 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.4.5';
+export const ADAPTER_VERSION = '0.4.6';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -265,6 +265,29 @@ function node(tag, text) {
   const el = document.createElement(tag);
   if (text) el.textContent = text;
   return el;
+}
+// Match the SDK DefaultSetupUI target geometry and colours. Read the active
+// calibration configuration rather than introducing a second target size.
+export function createDriftTarget(config) {
+  const {sizePx,shape,color}=config;
+  if(!Number.isFinite(sizePx)||sizePx<=0||!['bullseye','circle','dot','cross'].includes(shape)||typeof color!=='string') throw Error('Invalid calibration target appearance');
+  const target=node('div');
+  target.setAttribute('data-oet-target','');
+  const size=shape==='dot'?sizePx*.45:sizePx;
+  Object.assign(target.style,{position:'absolute',width:size+'px',height:size+'px',
+    margin:'0',padding:'0',boxSizing:'border-box',transform:'translate(-50%,-50%)',
+    border:'0',borderRadius:'0',background:'transparent'});
+  const part=style=>{const el=node('span');Object.assign(el.style,{position:'absolute',background:color,margin:'0',padding:'0',border:'0',...style});target.append(el);};
+  if(shape==='bullseye'||shape==='circle'){
+    Object.assign(target.style,{border:'3px solid '+color,borderRadius:'50%',background:'white'});
+    if(shape==='bullseye')part({width:'22%',height:'22%',left:'39%',top:'39%',borderRadius:'50%'});
+  }else if(shape==='dot'){
+    Object.assign(target.style,{borderRadius:'50%',background:color});
+  }else{
+    part({left:'45%',top:'0',width:'10%',height:'100%'});
+    part({left:'0',top:'45%',width:'100%',height:'10%'});
+  }
+  return target;
 }
 export class OpenEyeTrackLabAdapter {
   constructor(options = {}) {
@@ -610,10 +633,8 @@ export class OpenEyeTrackLabAdapter {
         overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#f4f6f8;color:#172033;';
         const instruction=node('div','Look directly at each dot as it appears.');
         instruction.style.cssText='position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font:24px system-ui;';
-        const target=node('div');
-        target.setAttribute('data-oet-target','');
-        target.style.cssText='position:absolute;width:18px;height:18px;border:2px solid #172033;border-radius:50%;box-sizing:border-box;transform:translate(-50%,-50%);display:grid;place-items:center;';
-        const dot=node('div');dot.style.cssText='width:5px;height:5px;background:#172033;border-radius:50%;';target.append(dot);
+        const appearance=this.runtime.getCalibrationConfig().target;
+        const target=createDriftTarget(appearance);
         target.hidden=true;target.style.display='none';
         overlay.append(instruction,target);document.body.append(overlay);
         const before=geometry();
@@ -624,7 +645,7 @@ export class OpenEyeTrackLabAdapter {
         await wait(700);
         if(disposed||!this.recording)return;
         instruction.remove();target.hidden=false;
-        target.style.display='grid';
+        target.style.display='block';
         const virtual={options:{title:'ET: Drift target',el:overlay}};
         for(const [index,[nx,ny]] of DRIFT_LAYOUTS[config.layout].entries()){
           if(disposed||!this.recording)return;
@@ -636,7 +657,7 @@ export class OpenEyeTrackLabAdapter {
           const position={x:rect.left+rect.width/2,y:rect.top+rect.height/2};
           this.marker(virtual,id,'show');
           const onset=this.markers.at(-1).timestamp;
-          this.markers.at(-1).drift={checkId,...context,layout:config.layout,point:index+1,nx,ny};
+          this.markers.at(-1).drift={checkId,...context,layout:config.layout,point:index+1,nx,ny,targetAppearance:{...appearance}};
           const from=onset+config.settleMs,to=from+config.sampleMs,observed=[];
           // Poll the existing sample API; deduplicate by camera frame ID. All
           // actual samples are independently preserved in the continuous stream.
@@ -655,6 +676,8 @@ export class OpenEyeTrackLabAdapter {
             drift_check_id:checkId,drift_slot:slot,provo_item_id:context.provo_item_id,trial_id:context.trial_id,
             phase:context.phase,condition:context.condition,scene_id:context.scene_id,drift_layout:config.layout,drift_point:index+1,
             target_x:position.x,target_y:position.y,target_x_norm:nx,target_y_norm:ny,target_onset:onset,
+            target_size_px:appearance.sizePx,target_shape:appearance.shape,target_color:appearance.color,
+            target_width_px:rect.width,target_height_px:rect.height,
             sample_start:from,sample_end:to,...summary,head:JSON.stringify(summary.head),issues:JSON.stringify(summary.issues)};
           results.push(summary);
           component.options.datastore.commit(row);
