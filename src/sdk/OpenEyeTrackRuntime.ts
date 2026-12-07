@@ -343,7 +343,7 @@ export class OpenEyeTrackRuntime {
       const baselineFace = cloneLandmarks(this.latestFace);
       if (!baselineFace) throw new Error("Could not capture a neutral face reference for calibration.");
 
-      ui.showProgress(`Preparing ${featureModelLabel(config.featureModel)}…`);
+      ui.showProgress("Preparing eye tracking…");
 
       const calibration = await this.calibrate({
         config,
@@ -654,12 +654,6 @@ export class OpenEyeTrackRuntime {
   }
 }
 
-function featureModelLabel(model: CalibrationConfig["featureModel"]): string {
-  if (model === "elg") return "ELG eye-landmark model";
-  if (model === "mediapipe") return "MediaPipe iris landmarks";
-  if (model === "mobileone_s0") return "MobileGaze MobileOne S0";
-  return "MobileGaze ResNet-34";
-}
 
 function cloneConfig(config: CalibrationConfig): CalibrationConfig {
   return {
