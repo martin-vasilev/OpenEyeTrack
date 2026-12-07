@@ -742,12 +742,27 @@ console.log('Full 55-item archive, page geometry, break scheduling, recalibratio
 
 
 // Practice and participant ID are opt-in components of the full pilot only.
-assert.deepEqual(fullPilot.components.root.children,['prolific-id','1','5','practice-intro','guided-practice','practice-reading-intro','practice-reading','practice-feedback','reading-block','4']);
+assert.deepEqual(fullPilot.components.root.children,['prolific-id','1','5','practice-intro','guided-practice','practice-reading-intro','practice-reading','practice-1-feedback','practice-2-reading','practice-feedback','reading-block','4']);
 assert.equal(fullPilot.components['guided-practice'].parameters.find(p=>p.name==='phase').value,'practice');
 assert.equal(fullPilot.components['guided-reader'].parameters.find(p=>p.name==='practice_guided').value,'true');
 assert.equal(fullPilot.components['practice-reading'].parameters.find(p=>p.name==='source_corpus').value,'Practice');
 assert.ok(!fullPilot.components['practice-reading'].children.some(x=>x.includes('drift')));
 assert.ok(fullPilot.components['prolific-id'].content.includes('name="prolific_id"'));
+for(const [prefix,seq,id,answer] of [['practice','practice-reading',-2,'yes'],['practice-2','practice-2-reading',-3,'no']]){
+  const s=fullPilot.components[seq];
+  assert.equal(s.parameters.find(p=>p.name==='phase').value,'practice');
+  assert.equal(s.parameters.find(p=>p.name==='provo_item_id').value,String(id));
+  assert.equal(s.parameters.find(p=>p.name==='page_count').value,'2');
+  assert.deepEqual(s.children,['-fix','-reader','-question'].map(s=>prefix+s));
+  const pages=[...fullPilot.components[prefix+'-reader'].content.matchAll(/<template data-oet-page="(\d+)">([\s\S]*?)<\/template>/g)];
+  assert.deepEqual(pages.map(p=>p[1]),['1','2']);
+  for(const p of pages){
+    const lines=[...p[2].matchAll(/<span class="oet-reading-line"[^>]*>(.*?)<\/span>/g)].map(m=>decodeText(m[1]));
+    assert.equal(lines.length,3);
+    assert.ok(lines.every(l=>l.length<=31));
+  }
+  assert.equal(fullPilot.components[prefix+'-question'].correctResponse,answer);
+}
 const savedPracticeGlobals={document:globalThis.document,location:globalThis.location};
 try {
   let practiceKey=null,practiceEnds=0;
@@ -777,9 +792,9 @@ try {
   assert.ok(practiceAdapter.markers.every(m=>m.practice===true&&m.title==='ET: Practice page'));
   assert.equal(practiceAdapter.readingPassageCounter,0);assert.equal(practiceAdapter.driftSlot,0);
   // Free practice uses normal navigation, and the first experimental page remains order 1.
-  for(const phase of ['practice','experimental']){
+  for(const [phase,item] of [['practice',-2],['practice',-3],['experimental',4]]){
     const p=mk('OET: Reading passage');
-    p.parameters={phase,source_corpus:phase==='practice'?'Practice':'Provo',provo_item_id:phase==='practice'?-2:4};
+    p.parameters={phase,source_corpus:phase==='practice'?'Practice':'Provo',provo_item_id:item};
     p.options.el={querySelector:()=>reader};
     p.options.datastore={commit:r=>practiceRows.push(r)};
     p.end=async()=>{await p.emit('end');};
@@ -787,7 +802,8 @@ try {
     key('ArrowRight');key('ArrowRight');
   }
   assert.equal(practiceAdapter.readingPassageCounter,1);
-  assert.equal(practiceAdapter.practicePassageCounter,2);
+  assert.equal(practiceAdapter.practicePassageCounter,3);
+  assert.deepEqual(practiceRows.filter(r=>r.phase==='practice').map(r=>r.practice_order),[1,1,1,1,2,2,3,3]);
   assert.equal(practiceRows.at(-1).passage_order,1);
   assert.equal(practiceRows.at(-1).phase,'experimental');
   assert.equal(practiceAdapter.driftSlot,0);
