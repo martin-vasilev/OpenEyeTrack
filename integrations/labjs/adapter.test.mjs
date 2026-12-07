@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {OpenEyeTrackLabAdapter,readingTokens,readingWordCount,collectReadingWords,prepareSampleExport,decodeSampleChunk,evaluateCalibration,decideCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
+import {OpenEyeTrackLabAdapter,readingLineBands,readingTokens,readingWordCount,collectReadingWords,prepareSampleExport,decodeSampleChunk,evaluateCalibration,decideCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
 
 const study = JSON.parse(readFileSync(new URL('./openeyetrack-example.study.json',import.meta.url),'utf8'));
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
@@ -325,3 +325,13 @@ assert.deepEqual(pageShows[0].words,pageShows[2].words);
 assert.ok(pageShows.every(m=>m.wordAoiSchema===1&&m.words.every(w=>w.geometry_valid)));
 assert.ok(readingAdapter.markers.filter(m=>m.phase!=='show').every(m=>!('words' in m)));
 console.log('Reading navigation, visit IDs, repeated-key protection and page-level data checks passed.');
+
+const lineRegions=[{id:'line-1',top:100,height:60},{id:'line-2',top:370,height:60},{id:'line-3',top:637,height:60}];
+assert.deepEqual(readingLineBands(lineRegions,1280,800).map(r=>r.line),[1,2,3]);
+const twoLineBands=readingLineBands([lineRegions[0],{...lineRegions[2],id:'line-2'}],1280,800);
+assert.deepEqual(twoLineBands.map(r=>r.line),[1,null,2]);
+assert.equal(twoLineBands[0].width,1280);
+assert.equal(twoLineBands[0].height,800/3);
+assert.equal(twoLineBands[2].top,1600/3);
+assert.ok(pageShows.every(m=>m.lineAssignmentSchema===1&&m.lineAssignmentRegions.length===3));
+console.log('Full-third reading line assignment checks passed.');
