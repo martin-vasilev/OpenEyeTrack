@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.4.14 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.4.15 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.4.14';
+export const ADAPTER_VERSION = '0.4.15';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
