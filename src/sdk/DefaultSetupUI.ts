@@ -78,7 +78,7 @@ export class DefaultSetupUI {
         .oet-sdk-setup-root .oet-sdk-button:focus-visible{outline:3px solid #087f5b;outline-offset:3px}
         .oet-sdk-setup-root .oet-sdk-button-primary:disabled{background:#172033;color:white;border-color:#172033}
         .oet-sdk-setup-root .oet-sdk-button:disabled{opacity:.45;cursor:not-allowed}
-        .oet-sdk-progress{position:fixed;left:50%;top:20px;transform:translateX(-50%);z-index:2147483200;max-width:calc(100vw - 32px);padding:10px 15px;border-radius:999px;background:rgba(15,23,42,.9);color:white;font-size:.9rem;font-weight:800;text-align:center;box-shadow:0 8px 30px rgba(15,23,42,.18)}
+        .oet-sdk-progress{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2147483200;max-width:calc(100vw - 32px);padding:10px 15px;border-radius:999px;background:rgba(15,23,42,.9);color:white;font-size:.9rem;font-weight:800;text-align:center;box-shadow:0 8px 30px rgba(15,23,42,.18)}
         .oet-sdk-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:22px}
         .oet-sdk-metric{border:1px solid #e2e8f0;border-radius:12px;padding:14px;background:#f8fafc}
         .oet-sdk-metric span{display:block;color:#64748b;font-size:.78rem;font-weight:700}
@@ -151,6 +151,8 @@ export class DefaultSetupUI {
     getFeatures: () => EyeHeadFeatures | null,
     detectedFaces: () => number
   ): Promise<void> {
+    this.target.hidden = true;
+    this.instructionDemo.hidden = true;
     this.mount();
     this.root.hidden = false;
     this.card.hidden = false;
@@ -265,7 +267,7 @@ export class DefaultSetupUI {
   /** Brief progress information ONLY when there is no target on screen. */
   async roundBreak(completed: number, total: number, remainingMs: number): Promise<void> {
     this.showProgress(`${completed} of ${total} calibration grids complete · about ${formatDotDuration(remainingMs)} of dots left`);
-    await new Promise<void>(resolve => setTimeout(resolve, 1500));
+    await new Promise<void>(resolve => setTimeout(resolve, 2000));
     this.progress.hidden = true;
   }
 
