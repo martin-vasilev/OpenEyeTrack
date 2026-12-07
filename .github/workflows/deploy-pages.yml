@@ -108,6 +108,7 @@ jobs:
           node dev-src/integrations/labjs/templates/embed-reading-font.mjs site/integrations/labjs/templates
           test -s site/integrations/labjs/templates/pro-anti-saccade.study.json
           test -s site/integrations/labjs/templates/provo-large-print-reading.study.json
+          test -s site/integrations/labjs/templates/provo-full-reading-pilot.study.json
           test -s site/integrations/labjs/templates/scene-viewing.study.json
           test -s site/integrations/labjs/adapter.mjs
           test -s site/integrations/labjs/openeyetrack-example.study.json
