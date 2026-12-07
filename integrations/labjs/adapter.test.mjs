@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {OpenEyeTrackLabAdapter,enterStudyFullscreen,readingLineBands,readingTokens,readingWordCount,collectReadingWords,prepareSampleExport,decodeSampleChunk,evaluateCalibration,decideCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
+import {OpenEyeTrackLabAdapter,DRIFT_LAYOUTS,resolveDriftOptions,shouldRunDrift,summarizeDriftTarget,enterStudyFullscreen,readingLineBands,readingTokens,readingWordCount,collectReadingWords,prepareSampleExport,decodeSampleChunk,evaluateCalibration,decideCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
 
 const study = JSON.parse(readFileSync(new URL('./openeyetrack-example.study.json',import.meta.url),'utf8'));
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
@@ -140,7 +140,7 @@ for (const name of ['pro-anti-saccade','provo-large-print-reading','scene-viewin
   }
   visit('root');
   assert.equal(seen.size,Object.keys(s.components).length);
-  assert.equal(s.components['5'].parameters.length,14);
+  assert.equal(s.components['5'].parameters.length,23);
   for(const [key,value,type] of [['recordingProfile','standard','string'],['compactData','true','boolean'],['timingDiagnostics','false','boolean'],['gazeDecimalPlaces','-1','number']]) {
     const p=s.components['5'].parameters.find(p=>p.name===key);
     assert.deepEqual([p?.value,p?.type],[value,type]);
@@ -366,7 +366,7 @@ let totalReadingWords=0;
 const answers=[];
 for(const id of block.children) {
   const passage=reading.components[id];
-  assert.deepEqual(passage.children,[id+'-page1-fix',id+'-reader',id+'-question']);
+  assert.deepEqual(passage.children,[id+'-drift',id+'-page1-fix',id+'-reader',id+'-question']);
   assert.ok(!passage.shuffle);
   const reader=reading.components[id+'-reader'];
   const pages=Array.from(reader.content.matchAll(/<template data-oet-page="(\d+)">([\s\S]*?)<\/template>/g));
@@ -395,3 +395,76 @@ await assert.rejects(()=>enterStudyFullscreen({fullscreenEnabled:true,fullscreen
 await assert.rejects(()=>enterStudyFullscreen({fullscreenEnabled:true,fullscreenElement:null,documentElement:{requestFullscreen:async()=>{}}}),/Fullscreen was not entered/);
 assert.ok(pageShows.every(m=>m.reading.passage_order===1));
 console.log('Ten-passage reading study, passage-level randomisation, balanced responses and fullscreen checks passed.');
+
+for(const [name,count] of [['center',1],['vertical3',3],['horizontal3',3],['spatial5',5],['spatial7',7]]){
+  assert.equal(DRIFT_LAYOUTS[name].length,count);
+  assert.equal(new Set(DRIFT_LAYOUTS[name].map(p=>p.join(','))).size,count);
+  assert.ok(DRIFT_LAYOUTS[name].every(p=>p.every(x=>x>0&&x<1)));
+}
+assert.ok(DRIFT_LAYOUTS.vertical3.every(p=>p[0]===.5));
+assert.ok(DRIFT_LAYOUTS.horizontal3.every(p=>p[1]===.5));
+const drift=resolveDriftOptions({enabled:true,every:3});
+assert.deepEqual(Array.from({length:10},(_,i)=>i+1).filter(i=>shouldRunDrift(drift,i)),[1,4,7,10]);
+assert.equal(shouldRunDrift(resolveDriftOptions(),1),false);
+assert.throws(()=>resolveDriftOptions({every:0}),/Invalid drift every/);
+assert.throws(()=>resolveDriftOptions({layout:'unknown'}),/Unknown drift layout/);
+const ds=Array.from({length:20},(_,i)=>({frameId:i,timestamp:1000+40*i,gazeX:110+i%2*2,gazeY:120,calibrationId:'C1',headPoseDistanceFromCalibration:1.5}));
+const dresult=summarizeDriftTarget([...ds,ds[0]],{x:100,y:100},drift);
+assert.equal(dresult.observedSamples,20);
+assert.equal(dresult.validSamples,20);
+assert.equal(dresult.dx,11);
+assert.equal(dresult.dy,20);
+assert.equal(dresult.errorPx,Math.hypot(11,20));
+assert.equal(dresult.precisionRmsS2SPx,2);
+assert.equal(dresult.calibrationId,'C1');
+assert.equal(dresult.head.headPoseDistanceFromCalibration,1.5);
+assert.equal(dresult.passed,true);
+assert.equal(summarizeDriftTarget([],{x:100,y:100},drift).passed,false);
+assert.equal(summarizeDriftTarget(ds,{x:100,y:100},drift,false).passed,false);
+const invalid=summarizeDriftTarget(ds.map((s,i)=>i<5?{...s,gazeOutlier:true}:s),{x:100,y:100},drift);
+assert.equal(invalid.validFraction,.75);
+assert.ok(invalid.issues.includes('insufficient_valid_samples'));
+assert.equal(summarizeDriftTarget([{frameId:0,timestamp:10,gazeX:null,gazeY:0}],{x:0,y:0},drift).validSamples,0);
+for(const [s,enabled,layout,every,slots] of [[reading,true,'vertical3',1,10],[pro,false,'horizontal3',6,1],[scene,false,'spatial5',2,6]]){
+  const params=s.components['5'].parameters;
+  assert.equal(params.find(p=>p.name==='driftCheckEnabled').value,String(enabled));
+  assert.equal(params.find(p=>p.name==='driftCheckLayout').value,layout);
+  assert.equal(params.find(p=>p.name==='driftCheckEvery').value,String(every));
+  assert.equal(Object.values(s.components).filter(c=>c.title==='OET: Drift check').length,slots);
+  assert.ok(s.components.root.messageHandlers[0].code.includes('calibration.driftCheckLayout'));
+}
+assert.equal(pro.components['test-sequence'].children[0],'test-sequence-drift');
+assert.ok(!pro.components['practice-sequence'].children.some(id=>id.includes('drift')));
+for(const id of scene.components['scene-block'].children)assert.equal(scene.components[id].children[0],id+'-drift');
+
+// Simulate DOM and camera frame production on a virtual clock; exercise the
+// real scheduled component, not just the pure layout and summary helpers.
+const savedGlobals={document:globalThis.document,window:globalThis.window,performance:globalThis.performance,setTimeout:globalThis.setTimeout};
+try{
+  let tick=0,trial=null,ended=0,stops=0;
+  const rows=[];
+  globalThis.performance={timeOrigin:1700000000000,now:()=>tick};
+  globalThis.setTimeout=(fn,ms)=>{tick+=ms;fn();return 1;};
+  const mockNode=()=>({style:{},children:[],attrs:{},append(...xs){this.children.push(...xs);},remove(){},setAttribute(k,v){this.attrs[k]=v;},querySelector(s){return s==='[data-oet-target]'?this.children.find(x=>Object.hasOwn(x.attrs,'data-oet-target'))??null:null;},getBoundingClientRect(){return {left:innerWidth*parseFloat(this.style.left)/100-9,top:innerHeight*parseFloat(this.style.top)/100-9,width:18,height:18};}});
+  globalThis.document={body:mockNode(),createElement:mockNode,querySelector:()=>null,addEventListener(){},removeEventListener(){},hidden:false,fullscreenElement:null};
+  globalThis.window={addEventListener(){},removeEventListener(){}};
+  const d=new OpenEyeTrackLabAdapter({drift:{enabled:true,layout:'horizontal3',every:2,settleMs:40,sampleMs:200,minValidSamples:3}});
+  d.recording=true;d.acceptedGeometry={width:innerWidth,height:innerHeight,dpr:devicePixelRatio,fullscreen:false};
+  d.runtime={setTrial(id){trial=id;},sendMessage(){},stopRecording(){stops++;},getLastSample(){const t=Math.floor(tick/32)*32;return {frameId:Math.floor(tick/32),timestamp:performance.timeOrigin+t,trial,gazeX:innerWidth/2,gazeY:innerHeight/2,calibrationId:'C1'};}};
+  const make=()=>{const c=mk('OET: Drift check');c.options.datastore={commit:r=>rows.push(r)};c.parameters={provo_item_id:7};c.end=async()=>{ended++;await c.emit('end');};return c;};
+  const slots=[make(),make(),make()];
+  d.attach(mk('root',slots));
+  for(const c of slots)await c.emit('show');
+  assert.equal(ended,3);
+  assert.deepEqual(slots.map(c=>c.data.oet_drift_performed),[true,false,true]);
+  assert.equal(rows.length,6);
+  assert.deepEqual(rows.map(r=>r.drift_slot),[1,1,1,3,3,3]);
+  assert.deepEqual(rows.slice(0,3).map(r=>r.target_x_norm),[.5,.2,.8]);
+  assert.ok(rows.every(r=>r.validSamples>=3&&r.provo_item_id===7));
+  assert.equal(d.markers.length,18);
+  assert.equal(new Set(rows.map(r=>r.oet_component_id)).size,6);
+  assert.equal(trial,null);
+  assert.equal(stops,0);
+  assert.equal(d.readingDisposers.size,0);
+}finally{Object.assign(globalThis,savedGlobals);}
+console.log('Drift layouts, scheduling, quality metrics, reusable component and continuous-recording checks passed.');
