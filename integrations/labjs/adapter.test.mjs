@@ -623,5 +623,5 @@ try{
   await assert.rejects(()=>unavailable.setup(),/Preparation guide unavailable/);
   assert.equal(unavailable.runtime,undefined);
 }finally{Object.assign(globalThis,savedPrepGlobals);}
-for(const s of [study,reading,pro,scene])assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('adapter.mjs?v=0.4.9'));
+for(const s of [study,reading,pro,scene])assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('adapter.mjs?v=0.4.10'));
 console.log('Pre-camera guide loading, camera consent ordering and missing SDK guard passed.');
