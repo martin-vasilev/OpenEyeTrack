@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.4.1 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.4.2 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.4.1';
+export const ADAPTER_VERSION = '0.4.2';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -128,6 +128,56 @@ export function decideCalibration(result,config,options,changed,hasCalibration) 
   return {...quality,accepted,qualityGateEnabled:enabled,
     qualityGateBypassed:accepted && !enabled && !quality.passed,
     blockingIssues:[...new Set(blockingIssues)]};
+}
+// Whitespace-delimited display tokens, retaining punctuation and case.
+// Positions are UTF-16 offsets, as required by DOM Range.
+export function readingTokens(text) {
+  return Array.from(text.matchAll(/\S+/gu), m=>({text:m[0],start:m.index,end:m.index+m[0].length}));
+}
+export function readingWordCount(scope) {
+  return Array.from(scope.querySelectorAll('.oet-reading-line'))
+    .reduce((n,line)=>n+readingTokens(line.textContent).length,0);
+}
+// DOM Range measures rendered text without adding spans or changing typography.
+// A word split across inline nodes is still one token. Keep multiple rectangles
+// if the browser reports fragments, alongside their bounding rectangle.
+export function collectReadingWords(scope,{itemId,page,passageOffset=0}) {
+  const words=[];
+  for (const [lineIndex,line] of Array.from(scope.querySelectorAll('.oet-reading-line')).entries()) {
+    const doc=line.ownerDocument;
+    const walker=doc.createTreeWalker(line,4); // NodeFilter.SHOW_TEXT
+    const nodes=[];
+    let offset=0,node;
+    while ((node=walker.nextNode())) {
+      const length=node.data.length;
+      if(length) nodes.push({node,start:offset,end:offset+length});
+      offset+=length;
+    }
+    const tokens=readingTokens(line.textContent);
+    for (const [wordIndex,token] of tokens.entries()) {
+      const first=nodes.find(n=>token.start>=n.start && token.start<n.end);
+      const last=nodes.find(n=>token.end>n.start && token.end<=n.end);
+      if(!first||!last) throw new Error('Cannot locate reading word text range');
+      const range=doc.createRange();
+      range.setStart(first.node,token.start-first.start);
+      range.setEnd(last.node,token.end-last.start);
+      const rects=Array.from(range.getClientRects(),r=>({left:r.left,top:r.top,width:r.width,height:r.height}))
+        .filter(r=>[r.left,r.top,r.width,r.height].every(Number.isFinite)&&r.width>0&&r.height>0);
+      const wordInPassage=passageOffset+words.length+1;
+      let bounds=null;
+      if(rects.length){
+        const left=Math.min(...rects.map(r=>r.left)),top=Math.min(...rects.map(r=>r.top));
+        bounds={left,top,width:Math.max(...rects.map(r=>r.left+r.width))-left,
+          height:Math.max(...rects.map(r=>r.top+r.height))-top};
+      }
+      words.push({id:String(itemId)+':w'+wordInPassage,text:token.text,
+        passage_id:itemId,page,line:lineIndex+1,word_in_line:wordIndex+1,
+        word_in_page:words.length+1,word_in_passage:wordInPassage,
+        ...(bounds??{left:null,top:null,width:null,height:null}),
+        ...(rects.length>1?{rects}:{}),geometry_valid:!!bounds});
+    }
+  }
+  return words;
 }
 function node(tag, text) {
   const el = document.createElement(tag);
@@ -302,7 +352,7 @@ export class OpenEyeTrackLabAdapter {
     this.runtime.sendMessage('RECORDING_START');
     this.startTiming();
   }
-  marker(component, id, phase, frameTime=null) {
+  marker(component, id, phase, frameTime=null, readingContext=null) {
     const timestamp = now();
     const marker = {id,phase,title:component.options.title ?? '',timestamp,performanceMs:timestamp-performance.timeOrigin,frameTimeMs:frameTime,frameEpochMs:Number.isFinite(frameTime)?performance.timeOrigin+frameTime:null,callbackDelayMs:Number.isFinite(frameTime)?timestamp-performance.timeOrigin-frameTime:null};
     if (phase === 'show') {
@@ -312,13 +362,18 @@ export class OpenEyeTrackLabAdapter {
         marker.target = {x:r.x+r.width/2,y:r.y+r.height/2,width:r.width,height:r.height};
       }
       // Opt-in stimulus geometry for research templates. Coordinates are
-      // viewport CSS pixels, not device pixels; no DOM text is collected.
-      const scope = document.querySelector('[data-labjs-section="main"]');
+      // viewport CSS pixels, not device pixels; text is collected only for opt-in reading AOIs.
+      const scope = readingContext ? component.options.el : document.querySelector('[data-labjs-section="main"]');
       const regions = scope?.querySelectorAll?.('[data-oet-region]') ?? [];
       if (regions.length) marker.regions = Array.from(regions, el => {
         const r = el.getBoundingClientRect();
         return {id:el.getAttribute('data-oet-region'),left:r.left,top:r.top,width:r.width,height:r.height};
       });
+      if (readingContext) {
+        marker.reading = {passage_id:readingContext.itemId,page:readingContext.page,page_visit:readingContext.visit};
+        marker.wordAoiSchema = 1;
+        marker.words = collectReadingWords(scope,readingContext);
+      }
     }
     this.markers.push(marker);
     this.runtime.sendMessage('COMPONENT_'+phase.toUpperCase()+' '+id);
@@ -334,6 +389,13 @@ export class OpenEyeTrackLabAdapter {
       const pages = Array.from(reader.querySelectorAll('template[data-oet-page]'));
       const mount = reader.querySelector('[data-oet-page-mount]');
       if (!pages.length || !mount) throw new Error('Reading passage has no pages');
+      const wordAois = reader.hasAttribute?.('data-oet-word-aois') ?? false;
+      let cumulativeWords=0;
+      const passageOffsets=wordAois?pages.map(page=>{
+        const offset=cumulativeWords;
+        cumulativeWords+=readingWordCount(page.content);
+        return offset;
+      }):[];
       const visits = new Map();
       let index = 0, active = null, sequence = 0, finished = false;
       const virtual = {options:{title:'ET: Read page',el:mount}};
@@ -347,7 +409,10 @@ export class OpenEyeTrackLabAdapter {
         this.marker(virtual,id,'run');
         mount.replaceChildren(page.content.cloneNode(true));
         // DOM insertion timestamp, not a physical screen-onset measurement.
-        this.marker(virtual,id,'show');
+        this.marker(virtual,id,'show',null,wordAois?{
+          itemId:component.parameters.provo_item_id,page:index+1,visit:count,
+          passageOffset:passageOffsets[index]
+        }:null);
         const lines = Array.from(mount.querySelectorAll('.oet-reading-line')).map(x=>x.textContent);
         active = {id,page:index+1,visit:count,visit_order:++sequence,
           navigation_in:direction,start:performance.now(),lines};
