@@ -94,3 +94,5 @@ if ((prepMarkup.match(/<svg /g) || []).length !== 6 || (prepMarkup.match(/<artic
 if (/<img\\b|<image\\b|url\\(/.test(prepMarkup)) throw new Error("Preparation illustrations must be self-contained.");
 if (!prepMarkup.includes("If needed, keep them on") || !prepMarkup.includes("until it moves")) throw new Error("Preparation accessibility or fixation guidance missing.");
 console.log("SDK calibration preparation guide passed.");
+
+if (!prepMarkup.includes('viewBox="0 0 200 140"') || !prepMarkup.includes('x="100" y="127"') || !prepMarkup.includes("Wait until it moves")) throw new Error("Approved preparation illustrations missing.");
