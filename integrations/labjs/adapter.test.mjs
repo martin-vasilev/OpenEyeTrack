@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {OpenEyeTrackLabAdapter,createDriftTarget,DRIFT_LAYOUTS,resolveDriftOptions,shouldRunDrift,summarizeDriftTarget,enterStudyFullscreen,readingLineBands,readingTokens,readingWordCount,collectReadingWords,prepareSampleExport,decodeSampleChunk,evaluateCalibration,decideCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
+import {OpenEyeTrackLabAdapter,resolveHeadOptions,evaluateHeadPose,advanceHeadMonitor,createDriftTarget,DRIFT_LAYOUTS,resolveDriftOptions,shouldRunDrift,summarizeDriftTarget,enterStudyFullscreen,readingLineBands,readingTokens,readingWordCount,collectReadingWords,prepareSampleExport,decodeSampleChunk,evaluateCalibration,decideCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
 
 const study = JSON.parse(readFileSync(new URL('./openeyetrack-example.study.json',import.meta.url),'utf8'));
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
@@ -140,7 +140,7 @@ for (const name of ['pro-anti-saccade','provo-large-print-reading','scene-viewin
   }
   visit('root');
   assert.equal(seen.size,Object.keys(s.components).length);
-  assert.equal(s.components['5'].parameters.length,23);
+  assert.equal(s.components['5'].parameters.length,34);
   for(const [key,value,type] of [['recordingProfile','standard','string'],['compactData','true','boolean'],['timingDiagnostics','false','boolean'],['gazeDecimalPlaces','-1','number']]) {
     const p=s.components['5'].parameters.find(p=>p.name===key);
     assert.deepEqual([p?.value,p?.type],[value,type]);
@@ -481,3 +481,50 @@ try{
   assert.equal(d.readingDisposers.size,0);
 }finally{Object.assign(globalThis,savedGlobals);}
 console.log('Drift layouts, scheduling, quality metrics, reusable component and continuous-recording checks passed.');
+
+const headCfg=resolveHeadOptions({enabled:true});
+const headRef=Object.fromEntries(['headX','headY','headZ','headYaw','headPitch','headRoll'].map((k,i)=>[k,{median:[.5,.5,.3,0,0,0][i],robustSd:[.01,.01,.01,2,2,2][i]}]));
+const neutral={headX:.5,headY:.5,headZ:.3,headYaw:0,headPitch:0,headRoll:0};
+assert.equal(evaluateHeadPose(neutral,headRef,headCfg).exceeded,false);
+assert.ok(evaluateHeadPose({...neutral,headX:.54},headRef,headCfg).issues.includes('headX'));
+assert.ok(evaluateHeadPose({...neutral,headZ:.33},headRef,headCfg).issues.includes('headZ'));
+assert.ok(evaluateHeadPose({...neutral,headPitch:6},headRef,headCfg).issues.includes('headPitch'));
+assert.equal(evaluateHeadPose({...neutral,headPitch:null},headRef,headCfg).usable,false);
+assert.equal(evaluateHeadPose(null,headRef,headCfg).usable,false);
+assert.throws(()=>resolveHeadOptions({enabled:'true'}),/Invalid head enabled/);
+const badPose=evaluateHeadPose({...neutral,headPitch:6},headRef,headCfg),goodPose=evaluateHeadPose(neutral,headRef,headCfg);
+let monitor={pending:false,badSince:null,goodSince:null,lastTime:null};
+for(let t=0;t<=900;t+=100)monitor=advanceHeadMonitor(monitor,badPose,t,headCfg);
+assert.equal(monitor.pending,false);
+monitor=advanceHeadMonitor(monitor,badPose,1000,headCfg);
+assert.equal(monitor.pending,true);
+for(let t=1100;t<=2100;t+=100)monitor=advanceHeadMonitor(monitor,goodPose,t,headCfg);
+assert.equal(monitor.pending,false);
+monitor=advanceHeadMonitor({pending:false,badSince:0,goodSince:null,lastTime:0},badPose,2000,headCfg);
+assert.equal(monitor.pending,false);
+for(const [s,enabled] of [[reading,true],[pro,false],[scene,false]]){
+  assert.equal(s.components['5'].parameters.find(p=>p.name==='headRealignmentEnabled').value,String(enabled));
+  assert.ok(s.components.root.messageHandlers[0].code.includes('calibration.headRealignmentEnabled'));
+}
+const headAdapter=new OpenEyeTrackLabAdapter({head:{enabled:true,movementMs:200,holdMs:200}});
+headAdapter.headReference=headRef;headAdapter.headMesh=[];headAdapter.recording=true;
+headAdapter.runtime={sendMessage(){}};
+const headClock=globalThis.performance;
+let ht=0;
+try{
+  globalThis.performance={timeOrigin:1700000000000,now:()=>ht};
+  const frame={detectedFaces:1,face:[{x:.5,y:.5}],features:{...neutral,headPitch:6}};
+  headAdapter.observeHead(frame);
+  ht=500;headAdapter.observeHead(frame); // cached mesh is not a new observation
+  assert.equal(headAdapter.headMonitor.pending,false);
+  for(ht=600;ht<=800;ht+=100)headAdapter.observeHead({...frame,face:[{x:.5,y:.5}]});
+  assert.equal(headAdapter.headMonitor.pending,true);
+  assert.equal(headAdapter.headEvents[0].type,'displacement_detected');
+  for(ht=900;ht<=1100;ht+=100)headAdapter.observeHead({...frame,face:[{x:.5,y:.5}],features:neutral});
+  assert.equal(headAdapter.headMonitor.pending,false);
+  assert.equal(headAdapter.headEvents[1].type,'pose_recovered');
+}finally{globalThis.performance=headClock;}
+const offHead=new OpenEyeTrackLabAdapter();
+offHead.recording=true;
+assert.equal(await offHead.realignHead(mk('OET: Drift check'),{}),false);
+console.log('Head options, axis thresholds, sustained movement, recovery, stale-frame and opt-out checks passed.');
