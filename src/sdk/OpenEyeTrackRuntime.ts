@@ -29,6 +29,7 @@ import {
   OpenEyeTrackSetupCancelledError
 } from "./DefaultSetupUI";
 import { cloneLandmarks } from "./HeadPositioning";
+import { headPoseDistance } from "../qc/CalibrationHeadPose";
 
 export interface OpenEyeTrackMessage {
   timestamp: number;
@@ -70,6 +71,8 @@ export interface OpenEyeTrackRuntimeOptions {
   video: HTMLVideoElement;
   /** Enable optional pipeline and feature timestamp fields in recorded samples. */
   recordDiagnostics?: boolean;
+  /** Optional local-only representative mesh for between-trial head realignment. */
+  retainCalibrationFaceReference?: boolean;
   /**
    * Optional host-provided calibration target. Omit this to let the SDK create
    * and manage its own full-screen setup/calibration UI.
@@ -133,6 +136,7 @@ export class OpenEyeTrackRuntime {
   private recording = false;
   private currentTrial: string | null = null;
   private latestFace: NormalizedLandmark[] | null = null;
+  private calibrationFaceReference: {face: NormalizedLandmark[]; features: EyeHeadFeatures; calibrationId: string; distance: number} | null = null;
   private latestFeatures: EyeHeadFeatures | null = null;
   private latestAppearance: AppearanceGazeFeatures | null = null;
   private latestElg: ElgEyeFeatures | null = null;
@@ -205,6 +209,7 @@ export class OpenEyeTrackRuntime {
     this.animationId = null;
     this.connected = false;
     this.recording = false;
+    this.calibrationFaceReference = null;
     this.faceTracker.close();
     this.core.stop();
     this.gazeFilter.reset();
@@ -232,11 +237,38 @@ export class OpenEyeTrackRuntime {
     if (!this.connected) throw new Error("OpenEyeTrack is not connected. Start the camera first.");
     if (options.config) this.setCalibrationConfig(options.config);
     await this.prepareFeatureModel();
+    // Sample actual calibration poses, not the pre-calibration positioning
+    // screen or validation. Keep landmarks local; select a real mesh closest
+    // to the robust calibration pose instead of averaging facial geometry.
+    this.calibrationFaceReference = null;
+    const candidates: Array<{face: NormalizedLandmark[]; features: EyeHeadFeatures}> = [];
+    let lastFace: NormalizedLandmark[] | null = null;
+    let lastCapture = -Infinity;
     const summary = await this.calibration.calibrate(
-      () => this.latestFeatures,
+      () => {
+        const stamp = performance.now();
+        if (this.options.retainCalibrationFaceReference && this.detectedFaces === 1 &&
+            this.latestFace && this.latestFeatures && this.latestFace !== lastFace &&
+            stamp - lastCapture >= 250 && candidates.length < 512) {
+          lastFace = this.latestFace;
+          lastCapture = stamp;
+          candidates.push({face: this.latestFace.map(p => ({...p})), features: {...this.latestFeatures}});
+        }
+        return this.latestFeatures;
+      },
       options.beforeRound,
       options.beforePursuit
     );
+    if (summary.headPoseReference) {
+      let best = Infinity;
+      for (const candidate of candidates) {
+        const distance = headPoseDistance(candidate.features, summary.headPoseReference);
+        if (distance !== null && Number.isFinite(distance) && distance < best) {
+          best = distance;
+          this.calibrationFaceReference = {...candidate, calibrationId: summary.id, distance};
+        }
+      }
+    }
     this.core.setCalibrationSummary(summary);
     this.core.setCalibrationRun(this.sessionData.currentCalibrationRun);
     this.gazeFilter.reset();
@@ -252,6 +284,7 @@ export class OpenEyeTrackRuntime {
   }
 
   async recalibrateTargets(points: ValidationPointResult[]): Promise<CalibrationSummary> {
+    this.calibrationFaceReference = null;
     const summary = await this.calibration.recalibrateTargets(() => this.latestFeatures, points);
     this.core.setCalibrationSummary(summary);
     this.core.setCalibrationRun(this.sessionData.currentCalibrationRun);
@@ -264,6 +297,7 @@ export class OpenEyeTrackRuntime {
   }
 
   restoreSavedCalibration(saved: SavedCalibration): void {
+    this.calibrationFaceReference = null;
     this.calibration.restoreSavedCalibration(saved);
     this.config = cloneConfig(saved.config);
     const summary = this.calibration.calibrationSummary;
@@ -423,6 +457,12 @@ export class OpenEyeTrackRuntime {
   newestFloatSample(): EyeTrackingSample | null { return this.getLastSample(); }
 
   getLatestFeatures(): EyeHeadFeatures | null { return this.latestFeatures ? { ...this.latestFeatures } : null; }
+
+  /** Not included in session exports. Caller must not persist the landmarks. */
+  getCalibrationFaceReference() {
+    const ref = this.calibrationFaceReference;
+    return ref ? {...ref, face: ref.face.map(p => ({...p})), features: {...ref.features}} : null;
+  }
 
   getLatestFace(): NormalizedLandmark[] | null { return this.latestFace ? this.latestFace.map(p => ({ ...p })) : null; }
 
