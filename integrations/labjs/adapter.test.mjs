@@ -73,13 +73,14 @@ assert.equal(adapter.recording,false);
 const setupAdapter = new OpenEyeTrackLabAdapter();
 const setupScreen = mk('OET: Setup');
 const calls = [];
+setupAdapter.preloadPreparation = async () => { calls.push('preload'); };
 setupAdapter.setup = async () => calls.push('calibrate');
 setupAdapter.start = () => calls.push('start');
 setupScreen.end = async () => calls.push('advance');
 setupAdapter.attach(mk('root',[setupScreen]));
 await setupScreen.emit('show');
 await setupScreen.emit('show');
-assert.deepEqual(calls,['calibrate','start','advance']);
+assert.deepEqual(calls,['preload','calibrate','start','advance']);
 console.log('Builder structure, handler syntax, marker, setup and datastore mock checks passed.');
 
 const config={points:5};
@@ -602,13 +603,27 @@ try{
   globalThis.document={body:prepNode('body'),createElement:tag=>prepNode(tag),fullscreenElement:null};
   globalThis.window={addEventListener(){},removeEventListener(){}};
   const prepAdapter=new OpenEyeTrackLabAdapter({calibrationQualityGate:false});
-  prepAdapter.loadSdk=async()=>{prepCalls.push('load');return {calibrationPreparationMarkup:()=>'<section>six tips</section>'};};
+  let releaseSdk;
+  prepAdapter.loadSdk=()=>{prepCalls.push('load');return new Promise(resolve=>{releaseSdk=resolve;});};
   prepAdapter.initialize=async()=>{prepCalls.push('initialize');prepAdapter.sdk={defaultCalibrationConfig:()=>({})};prepAdapter.runtime={
     setConnectionState:async()=>{prepCalls.push('camera');return {};},
     runSetupProcedure:async()=>{prepCalls.push('calibrate');return {calibration:{},validation:{meanPx:10,pointResults:[{accuracyPx:10,samplesValid:20}]}};},
     hasCalibration:()=>true,getValidationMetrics:()=>({})};};
+  // The attach hook begins a single preload before the setup screen shows.
+  const prepComponent=mk('OET: Setup');
+  prepAdapter.attach(prepComponent);
+  const preload=prepAdapter.preloadPreparation();
+  assert.equal(preload,prepAdapter.preloadPreparation());
+  assert.deepEqual(prepCalls,['load']);
+  assert.equal(mounted,null);
   const pending=prepAdapter.setup();
-  await Promise.resolve();await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(mounted,null); // no heading, button or partial instructions
+  assert.equal(prepAdapter.runtime,undefined);
+  releaseSdk({calibrationPreparationMarkup:()=>'<section>six tips</section>'});
+  await preload;
+  await Promise.resolve();
+  assert.ok(mounted);
   const panel=mounted.children[0];
   setupButton=panel.children.find(x=>x.tag==='button');
   assert.ok(panel.children.some(x=>x.innerHTML.includes('six tips')));
@@ -622,6 +637,12 @@ try{
   unavailable.loadSdk=async()=>({});
   await assert.rejects(()=>unavailable.setup(),/Preparation guide unavailable/);
   assert.equal(unavailable.runtime,undefined);
+  assert.equal(unavailable.preparationPromise,null);
+  unavailable.loadSdk=async()=>({calibrationPreparationMarkup:()=>'<section>retry works</section>'});
+  assert.equal(await unavailable.preloadPreparation(),'<section>retry works</section>');
+  const empty=new OpenEyeTrackLabAdapter();
+  empty.loadSdk=async()=>({calibrationPreparationMarkup:()=>''});
+  await assert.rejects(()=>empty.preloadPreparation(),/Preparation guide is empty/);
 }finally{Object.assign(globalThis,savedPrepGlobals);}
-for(const s of [study,reading,pro,scene])assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('adapter.mjs?v=0.4.11'));
-console.log('Pre-camera guide loading, camera consent ordering and missing SDK guard passed.');
+for(const s of [study,reading,pro,scene])assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('adapter.mjs?v=0.4.12'));
+console.log('Early shared preparation preload, atomic guide mounting, camera consent ordering and retry guards passed.');
