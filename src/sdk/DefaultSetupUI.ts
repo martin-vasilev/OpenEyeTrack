@@ -70,8 +70,13 @@ export class DefaultSetupUI {
         .oet-sdk-readiness.ready{background:rgba(4,120,87,.92)}
         .oet-sdk-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:24px}
         .oet-sdk-button{appearance:none;border:1px solid #cbd5e1;background:white;color:#172033;padding:.75rem 1rem;border-radius:10px;font:inherit;font-weight:800;cursor:pointer}
-        .oet-sdk-button-primary{background:#172033;color:white;border-color:#172033}
-        .oet-sdk-button:disabled{opacity:.45;cursor:not-allowed}
+        .oet-sdk-setup-root .oet-sdk-button-primary{background:#172033;color:white;border-color:#172033}
+        .oet-sdk-setup-root .oet-sdk-button-primary:not(:disabled):hover,
+        .oet-sdk-setup-root .oet-sdk-button-primary:not(:disabled):focus-visible{background:#087f5b;color:white;border-color:#087f5b}
+        .oet-sdk-setup-root .oet-sdk-button-primary:not(:disabled):active{background:#066649;color:white;border-color:#066649}
+        .oet-sdk-setup-root .oet-sdk-button:focus-visible{outline:3px solid #087f5b;outline-offset:3px}
+        .oet-sdk-setup-root .oet-sdk-button-primary:disabled{background:#172033;color:white;border-color:#172033}
+        .oet-sdk-setup-root .oet-sdk-button:disabled{opacity:.45;cursor:not-allowed}
         .oet-sdk-progress{position:fixed;left:50%;top:20px;transform:translateX(-50%);z-index:2147483200;max-width:calc(100vw - 32px);padding:10px 15px;border-radius:999px;background:rgba(15,23,42,.9);color:white;font-size:.9rem;font-weight:800;text-align:center;box-shadow:0 8px 30px rgba(15,23,42,.18)}
         .oet-sdk-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:22px}
         .oet-sdk-metric{border:1px solid #e2e8f0;border-radius:12px;padding:14px;background:#f8fafc}
