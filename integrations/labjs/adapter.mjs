@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.4.13 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.4.14 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.4.13';
+export const ADAPTER_VERSION = '0.4.14';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -388,8 +388,9 @@ export function headGuideHint(pose,config){
 }
 export class OpenEyeTrackLabAdapter {
   constructor(options = {}) {
-    this.options = {sdkBase: DEFAULT_BASE, preset:'full', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, requireFullscreen:false, calibrationQualityGate:true, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'progressive', customCalibration:undefined, recordingProfile:'standard', compactData:true, gazeDecimalPlaces:-1, timingDiagnostics:options.recordingProfile==='diagnostic', ...options};
+    this.options = {sdkBase: DEFAULT_BASE, preset:'full', calibrationTargetProgress:'none', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, requireFullscreen:false, calibrationQualityGate:true, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'progressive', customCalibration:undefined, recordingProfile:'standard', compactData:true, gazeDecimalPlaces:-1, timingDiagnostics:options.recordingProfile==='diagnostic', ...options};
     prepareSampleExport([],this.options);
+    if(!['none','shade'].includes(this.options.calibrationTargetProgress)) throw new Error('Invalid calibrationTargetProgress');
     this.driftConfig=resolveDriftOptions(options.drift);
     this.headConfig=resolveHeadOptions(options.head);
     this.headEvents=[];
@@ -525,6 +526,7 @@ export class OpenEyeTrackLabAdapter {
           overlay.remove();
           config = this.sdk.defaultCalibrationConfig();
           Object.assign(config,{points,repetitions});
+          config.target={...config.target,progressMode:this.options.calibrationTargetProgress};
           before = geometry();
           if(this.options.requireFullscreen && document.fullscreenElement!==document.documentElement) throw new Error('Fullscreen was exited before calibration');
           window.addEventListener('resize',onResize);
