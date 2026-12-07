@@ -153,7 +153,7 @@ export class DefaultSetupUI {
     this.eyebrow.textContent = "OpenEyeTrack setup";
     this.title.textContent = "Position yourself for eye tracking";
     this.message.textContent =
-      `Keep your face centred in the camera, remain at a comfortable distance, and keep this browser window in the same position. Setup will use ${config.points} calibration targets across ${config.repetitions} run${config.repetitions === 1 ? "" : "s"}.`;
+      `Centre your face in the guide and sit comfortably. During calibration, keep your head still and look at the centre of each dot until it moves. Setup will use ${config.points} calibration targets across ${config.repetitions} run${config.repetitions === 1 ? "" : "s"}.`;
     this.primary.textContent = "Begin setup";
     this.secondary.textContent = "Cancel";
     this.secondary.hidden = false;
@@ -218,7 +218,7 @@ export class DefaultSetupUI {
     this.root.hidden = false;
     this.card.hidden = true;
     this.progress.hidden = false;
-    this.progress.textContent = `Calibration run ${round + 1} of ${total} · ${poseLabel(pose)}`;
+    this.progress.textContent = `Calibration run ${round + 1} of ${total} · ${poseLabel(pose)} · Look at the centre of each dot`;
   }
 
   async guidePose(
@@ -343,7 +343,7 @@ export class DefaultSetupUI {
     this.root.hidden = false;
     this.card.hidden = true;
     this.progress.hidden = false;
-    this.progress.textContent = "Validation · keep looking at each target";
+    this.progress.textContent = "Validation · keep looking at the centre of each dot";
   }
 
   async results(validation: ValidationResult | null): Promise<void> {
