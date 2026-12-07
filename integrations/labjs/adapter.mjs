@@ -577,7 +577,7 @@ export class OpenEyeTrackLabAdapter {
       const config=this.driftConfig;
       const p=component.parameters??{};
       const context={slot,provo_item_id:p.provo_item_id??null,trial_id:p.trial_id??null,
-        phase:p.phase??null,condition:p.condition??null,scene_id:p.scene_id??p.scene??null};
+        phase:p.phase??null,condition:p.condition??null,scene_id:p.scene_id??p.image_id??p.scene??null};
       if(!shouldRunDrift(config,slot)){
         Object.assign(component.data,{oet_drift_slot:slot,oet_drift_performed:false});
         await component.end('drift check not scheduled');return;
@@ -624,8 +624,6 @@ export class OpenEyeTrackLabAdapter {
         await wait(700);
         if(disposed||!this.recording)return;
         instruction.remove();target.hidden=false;
-        // Inline display:grid overrides the browser's [hidden] UA rule; explicitly
-        // reveal after the instruction by setting display here.
         target.style.display='grid';
         const virtual={options:{title:'ET: Drift target',el:overlay}};
         for(const [index,[nx,ny]] of DRIFT_LAYOUTS[config.layout].entries()){
