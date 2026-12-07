@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.4.4 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.4.5 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.4.4';
+export const ADAPTER_VERSION = '0.4.5';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -199,6 +199,68 @@ export async function enterStudyFullscreen(doc) {
   if (doc.fullscreenElement!==doc.documentElement) throw new Error('Fullscreen was not entered');
   return true;
 }
+// Normalised viewport coordinates. Layout is deliberately independent of calibration grids.
+export const DRIFT_LAYOUTS=Object.freeze({
+  center:Object.freeze([[.5,.5]]),
+  vertical3:Object.freeze([[.5,.5],[.5,1/6],[.5,5/6]]),
+  horizontal3:Object.freeze([[.5,.5],[.2,.5],[.8,.5]]),
+  spatial5:Object.freeze([[.5,.5],[.2,1/6],[.8,1/6],[.2,5/6],[.8,5/6]]),
+  spatial7:Object.freeze([[.5,.5],[.2,1/6],[.8,1/6],[.2,.5],[.8,.5],[.2,5/6],[.8,5/6]])
+});
+export function resolveDriftOptions(options={}) {
+  const config={enabled:false,layout:'vertical3',every:1,settleMs:700,sampleMs:1000,
+    maxErrorPx:100,maxPrecisionPx:25,minValidFraction:.8,minValidSamples:10,...options};
+  if(typeof config.enabled!=='boolean')throw Error('Drift enabled must be Boolean');
+  if(!Object.hasOwn(DRIFT_LAYOUTS,config.layout))throw Error('Unknown drift layout: '+config.layout);
+  for(const key of ['every','settleMs','sampleMs','minValidSamples']){
+    if(!Number.isInteger(config[key])||config[key]<(key==='settleMs'?0:1))throw Error('Invalid drift '+key);
+  }
+  if(config.sampleMs<100||config.sampleMs>10000||config.settleMs>10000)throw Error('Invalid drift timing');
+  for(const key of ['maxErrorPx','maxPrecisionPx'])if(!Number.isFinite(config[key])||config[key]<0)throw Error('Invalid drift '+key);
+  if(!Number.isFinite(config.minValidFraction)||config.minValidFraction<0||config.minValidFraction>1)throw Error('Invalid drift minValidFraction');
+  return config;
+}
+export function shouldRunDrift(config,slot) {
+  return config.enabled && slot>=1 && (slot-1)%config.every===0;
+}
+const driftMedian=values=>{
+  const a=values.filter(Number.isFinite).sort((x,y)=>x-y);
+  if(!a.length)return null;
+  const m=Math.floor(a.length/2);return a.length%2?a[m]:(a[m-1]+a[m])/2;
+};
+export function summarizeDriftTarget(samples,target,config,geometryStable=true) {
+  const unique=[...new Map(samples.filter(s=>Number.isFinite(s.frameId)&&Number.isFinite(s.timestamp)).map(s=>[s.frameId,s])).values()].sort((a,b)=>a.timestamp-b.timestamp);
+  const valid=unique.filter(s=>Number.isFinite(s.gazeX)&&Number.isFinite(s.gazeY)&&s.gazeOutlier!==true);
+  const x=driftMedian(valid.map(s=>s.gazeX)),y=driftMedian(valid.map(s=>s.gazeY));
+  const dx=x===null?null:x-target.x,dy=y===null?null:y-target.y;
+  const error=dx===null||dy===null?null:Math.hypot(dx,dy);
+  const diffs=[];
+  for(let i=1;i<valid.length;i++) {
+    const a=valid[i-1],b=valid[i];
+    // Do not bridge missing/invalid samples or long gaps.
+    if(b.frameId===a.frameId+1&&b.timestamp-a.timestamp>0&&b.timestamp-a.timestamp<=125)
+      diffs.push((b.gazeX-a.gazeX)**2+(b.gazeY-a.gazeY)**2);
+  }
+  const precision=diffs.length?Math.sqrt(diffs.reduce((a,b)=>a+b,0)/diffs.length):null;
+  const fraction=unique.length?valid.length/unique.length:0;
+  const issues=[];
+  if(!geometryStable)issues.push('geometry_or_visibility_changed');
+  if(valid.length<config.minValidSamples||fraction<config.minValidFraction)issues.push('insufficient_valid_samples');
+  if(error===null||error>config.maxErrorPx)issues.push('accuracy');
+  if(precision===null||precision>config.maxPrecisionPx)issues.push('precision');
+  const head={};
+  for(const key of ['headPoseDistanceFromCalibration','headX','headY','headZ','headYaw','headPitch','headRoll'])head[key]=driftMedian(valid.map(s=>s[key]));
+  const calibrationIds=[...new Set(valid.map(s=>s.calibrationId).filter(v=>v!=null))];
+  const calibrationRuns=[...new Set(valid.map(s=>s.calibrationRun).filter(v=>v!=null))];
+  if(calibrationIds.length>1||calibrationRuns.length>1)issues.push('calibration_changed');
+  return {observedSamples:unique.length,validSamples:valid.length,validFraction:fraction,
+    observedHz:unique.length*1000/config.sampleMs,validHz:valid.length*1000/config.sampleMs,
+    medianX:x,medianY:y,dx,dy,errorPx:error,precisionRmsS2SPx:precision,precisionPairs:diffs.length,
+    outlierSamples:unique.filter(s=>s.gazeOutlier===true).length,head,
+    calibrationId:calibrationIds.length===1?calibrationIds[0]:null,
+    calibrationRun:calibrationRuns.length===1?calibrationRuns[0]:null,
+    geometryStable,passed:issues.length===0,issues};
+}
 function node(tag, text) {
   const el = document.createElement(tag);
   if (text) el.textContent = text;
@@ -208,6 +270,9 @@ export class OpenEyeTrackLabAdapter {
   constructor(options = {}) {
     this.options = {sdkBase: DEFAULT_BASE, preset:'full', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, requireFullscreen:false, calibrationQualityGate:true, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'progressive', customCalibration:undefined, recordingProfile:'standard', compactData:true, gazeDecimalPlaces:-1, timingDiagnostics:options.recordingProfile==='diagnostic', ...options};
     prepareSampleExport([],this.options);
+    this.driftConfig=resolveDriftOptions(options.drift);
+    this.driftSlot=0;
+    this.driftCounter=0;
     if (typeof this.options.requireFullscreen!=='boolean') throw new Error('requireFullscreen must be Boolean');
     if (typeof this.options.timingDiagnostics!=='boolean') throw new Error('timingDiagnostics must be Boolean');
     if (typeof this.options.calibrationQualityGate !== 'boolean') throw new Error('calibrationQualityGate must be true or false');
@@ -503,6 +568,113 @@ export class OpenEyeTrackLabAdapter {
       });
     });
   }
+  // Explicit candidate screen before a complete passage/trial/scene; count actual
+  // visits after randomisation, not pages or low-level lab.js components.
+  attachDriftCheck(component) {
+    component.on('show',async ()=>{
+      if(!this.recording)return;
+      const slot=++this.driftSlot;
+      const config=this.driftConfig;
+      const p=component.parameters??{};
+      const context={slot,provo_item_id:p.provo_item_id??null,trial_id:p.trial_id??null,
+        phase:p.phase??null,condition:p.condition??null,scene_id:p.scene_id??p.scene??null};
+      if(!shouldRunDrift(config,slot)){
+        Object.assign(component.data,{oet_drift_slot:slot,oet_drift_performed:false});
+        await component.end('drift check not scheduled');return;
+      }
+      const checkId=this.sessionId+':drift:'+ (++this.driftCounter);
+      Object.assign(component.data,{oet_session_id:this.sessionId,oet_drift_slot:slot,oet_drift_check_id:checkId,oet_drift_performed:true});
+      const results=[];
+      let overlay=null,disposed=false,changed=false;
+      const invalidate=()=>{changed=true;};
+      const dispose=()=>{
+        disposed=true;overlay?.remove();
+        window.removeEventListener('resize',invalidate);
+        document.removeEventListener('fullscreenchange',invalidate);
+        document.removeEventListener('visibilitychange',invalidate);
+        this.readingDisposers.delete(dispose);
+      };
+      component.on('end',dispose);
+      this.readingDisposers.add(dispose);
+      const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+      let activeId=null;
+      const closeTarget=()=>{
+        if(activeId&&this.recording){
+          this.marker({options:{title:'ET: Drift target',el:overlay}},activeId,'end');
+          this.runtime.setTrial(null);
+        }
+        activeId=null;
+      };
+      try{
+        overlay=node('div');
+        overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#f4f6f8;color:#172033;';
+        const instruction=node('div','Look directly at each dot as it appears.');
+        instruction.style.cssText='position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font:24px system-ui;';
+        const target=node('div');
+        target.setAttribute('data-oet-target','');
+        target.style.cssText='position:absolute;width:18px;height:18px;border:2px solid #172033;border-radius:50%;box-sizing:border-box;transform:translate(-50%,-50%);display:grid;place-items:center;';
+        const dot=node('div');dot.style.cssText='width:5px;height:5px;background:#172033;border-radius:50%;';target.append(dot);
+        target.hidden=true;target.style.display='none';
+        overlay.append(instruction,target);document.body.append(overlay);
+        const before=geometry();
+        changed=!!document.hidden||JSON.stringify(before)!==JSON.stringify(this.acceptedGeometry);
+        window.addEventListener('resize',invalidate);
+        document.addEventListener('fullscreenchange',invalidate);
+        document.addEventListener('visibilitychange',invalidate);
+        await wait(700);
+        if(disposed||!this.recording)return;
+        instruction.remove();target.hidden=false;
+        // Inline display:grid overrides the browser's [hidden] UA rule; explicitly
+        // reveal after the instruction by setting display here.
+        target.style.display='grid';
+        const virtual={options:{title:'ET: Drift target',el:overlay}};
+        for(const [index,[nx,ny]] of DRIFT_LAYOUTS[config.layout].entries()){
+          if(disposed||!this.recording)return;
+          const id=activeId=this.sessionId+':'+(++this.counter);
+          this.runtime.setTrial(id);
+          this.marker(virtual,id,'run');
+          target.style.left=(100*nx)+'%';target.style.top=(100*ny)+'%';
+          const rect=target.getBoundingClientRect();
+          const position={x:rect.left+rect.width/2,y:rect.top+rect.height/2};
+          this.marker(virtual,id,'show');
+          const onset=this.markers.at(-1).timestamp;
+          this.markers.at(-1).drift={checkId,...context,layout:config.layout,point:index+1,nx,ny};
+          const from=onset+config.settleMs,to=from+config.sampleMs,observed=[];
+          // Poll the existing sample API; deduplicate by camera frame ID. All
+          // actual samples are independently preserved in the continuous stream.
+          const seen=new Set();
+          while(now()<to){
+            if(disposed||!this.recording)return;
+            const s=this.runtime.getLastSample();
+            if(s&&s.trial===id&&s.timestamp>=from&&s.timestamp<to&&!seen.has(s.frameId)){
+              seen.add(s.frameId);observed.push(s);
+            }
+            await wait(8);
+          }
+          const summary=summarizeDriftTarget(observed,position,config,!changed&&!document.hidden&&JSON.stringify(before)===JSON.stringify(geometry()));
+          closeTarget();
+          const row={sender:'ET: Drift target',sender_type:'oet.DriftTarget',oet_session_id:this.sessionId,oet_component_id:id,
+            drift_check_id:checkId,drift_slot:slot,provo_item_id:context.provo_item_id,trial_id:context.trial_id,
+            phase:context.phase,condition:context.condition,scene_id:context.scene_id,drift_layout:config.layout,drift_point:index+1,
+            target_x:position.x,target_y:position.y,target_x_norm:nx,target_y_norm:ny,target_onset:onset,
+            sample_start:from,sample_end:to,...summary,head:JSON.stringify(summary.head),issues:JSON.stringify(summary.issues)};
+          results.push(summary);
+          component.options.datastore.commit(row);
+        }
+        component.data.oet_drift_passed=results.length===DRIFT_LAYOUTS[config.layout].length&&results.every(r=>r.passed);
+        component.data.oet_drift_mean_error_px=results.every(r=>r.errorPx!==null)?results.reduce((sum,r)=>sum+r.errorPx,0)/results.length:null;
+        component.data.oet_drift_max_error_px=results.every(r=>r.errorPx!==null)?Math.max(...results.map(r=>r.errorPx)):null;
+      }catch(error){
+        component.data.oet_drift_passed=false;component.data.oet_drift_error=String(error);
+        console.error('OpenEyeTrack drift check failed',error);
+      }finally{
+        closeTarget();
+        dispose();
+      }
+      if(!this.recording)return;
+      await component.end('drift check complete');
+    });
+  }
   attach(root) {
     // Run after root preparation: loop clones are now in options.content,
     // not the unexecuted template. No per-screen scripts needed.
@@ -534,6 +706,9 @@ export class OpenEyeTrackLabAdapter {
           }
         });
         return;
+      }
+      if (component.options.title === 'OET: Drift check') {
+        this.attachDriftCheck(component); return;
       }
       if (component.options.title === 'OET: Reading passage') {
         this.attachReadingPassage(component); return;
@@ -579,7 +754,7 @@ export class OpenEyeTrackLabAdapter {
       const samples = this.runtime.getRecordingData();
       const messages = this.runtime.getMessages();
       const sampleExport=prepareSampleExport(samples,this.options);
-      const metadata = {adapterVersion:ADAPTER_VERSION,fullscreenRequired:this.options.requireFullscreen,fullscreenEnteredByStudy:this.enteredFullscreen,sampleSchema:sampleExport.schema,recordingSettings:{recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
+      const metadata = {adapterVersion:ADAPTER_VERSION,driftSettings:this.driftConfig,driftSlots:this.driftSlot,driftChecks:this.driftCounter,fullscreenRequired:this.options.requireFullscreen,fullscreenEnteredByStudy:this.enteredFullscreen,sampleSchema:sampleExport.schema,recordingSettings:{recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
       this.result = {metadata,samples,messages,markers:this.markers};
       // Commit before root completion, so native lab.js transmit / JATOS
       // export sees gaze records in the same data array as behavioural rows.
