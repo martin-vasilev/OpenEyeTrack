@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.4.11 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.4.12 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.4.11';
+export const ADAPTER_VERSION = '0.4.12';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -435,6 +435,23 @@ export class OpenEyeTrackLabAdapter {
     this.sdk = sdk;
     return sdk;
   }
+  // Cache the complete illustrated guide as soon as the study is prepared.
+  // This only imports the SDK and builds HTML; it does not create a runtime,
+  // start a worker, request camera permission, or collect participant data.
+  preloadPreparation() {
+    if (!this.preparationPromise) {
+      this.preparationPromise = this.loadSdk().then(sdk => {
+        if (typeof sdk.calibrationPreparationMarkup !== 'function') throw new Error('Preparation guide unavailable; deploy the matching SDK');
+        const markup = sdk.calibrationPreparationMarkup();
+        if (typeof markup !== 'string' || !markup.trim()) throw new Error('Preparation guide is empty');
+        return markup;
+      }).catch(error => {
+        this.preparationPromise = null;
+        throw error;
+      });
+    }
+    return this.preparationPromise;
+  }
   async initialize() {
     if (this.runtime) return;
     const sdk = await this.loadSdk();
@@ -455,6 +472,10 @@ export class OpenEyeTrackLabAdapter {
     window.addEventListener('pagehide',this.pagehide);
   }
   async setup() {
+    // Wait before mounting the instructions, so text and inline SVGs appear
+    // in the same render. lab.js displays its existing preparing screen if
+    // the early preload has not finished yet.
+    const preparationMarkup = await this.preloadPreparation();
     // User gesture and a visible error rather than silently proceeding.
     const overlay = node('div');
     overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#f4f6f8;color:#172033;display:grid;place-items:center;padding:12px;box-sizing:border-box;overflow:auto;';
@@ -467,20 +488,13 @@ export class OpenEyeTrackLabAdapter {
     privacy.style.cssText='margin:0 0 10px;padding:10px 12px;border:1px solid #dbe3e8;border-radius:8px;background:#f1f6f7;font:14px/1.4 system-ui;text-align:left;';
     text.style.cssText='margin:0 0 10px;font:15px/1.35 system-ui;';
     const guide=node('div');
+    guide.innerHTML=preparationMarkup;
     const button = node('button',this.options.requireFullscreen?'Enter fullscreen and start calibration':'Start camera and calibration');
     if(this.options.requireFullscreen) text.textContent += ' Keep fullscreen enabled throughout the study.';
     button.style.cssText='padding:11px 17px;background:#172033;color:white;border:0;border-radius:9px;font:700 15px system-ui;cursor:pointer;';
     const status = node('p');
     status.setAttribute('role','status');
-    panel.append(title,text,privacy,guide,button,status); overlay.append(panel); document.body.append(overlay);
-    // Only load the module; no runtime or camera is started before the click.
-    button.disabled=true;status.textContent='Loading preparation guide…';
-    try {
-      const sdk=await this.loadSdk();
-      if(typeof sdk.calibrationPreparationMarkup!=='function')throw new Error('Preparation guide unavailable; deploy the matching SDK');
-      guide.innerHTML=sdk.calibrationPreparationMarkup();
-      status.textContent='';button.disabled=false;
-    }catch(error){overlay.remove();throw error;}
+    panel.append(title,text,privacy,guide,button,status); overlay.append(panel);
     await new Promise((resolve,reject) => {
       const abort = node('button','End session');
       abort.style.cssText='padding:9px 14px;background:white;color:#172033;border:1px solid #cbd5e1;border-radius:9px;font:15px system-ui;cursor:pointer;';
@@ -565,6 +579,8 @@ export class OpenEyeTrackLabAdapter {
         button.textContent = 'Repeat calibration ('+next.preset+': '+next.points+' targets × '+next.repetitions+' rounds)';
         busy = false; button.disabled = false; abort.disabled = false;
       };
+      // Mount only after the complete guide and both button handlers are ready.
+      document.body.append(overlay);
     });
   }
   startTiming() {
@@ -935,6 +951,9 @@ export class OpenEyeTrackLabAdapter {
       // Do not await calibration in before:run, which would delay rendering
       // with a stale frame timestamp. This screen has no timeout or responses.
       if (component.options.title === this.options.setupTitle) {
+        // Overlap SDK/guide loading with consent and instruction screens.
+        // A failed early preload is retried by setup(), which reports errors.
+        void this.preloadPreparation().catch(() => {});
         let started = false;
         component.on('show', async () => {
           if (started) return;
