@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {OpenEyeTrackLabAdapter,prepareSampleExport,decodeSampleChunk,evaluateCalibration,decideCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
+import {OpenEyeTrackLabAdapter,readingTokens,readingWordCount,collectReadingWords,prepareSampleExport,decodeSampleChunk,evaluateCalibration,decideCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
 
 const study = JSON.parse(readFileSync(new URL('./openeyetrack-example.study.json',import.meta.url),'utf8'));
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
@@ -172,6 +172,7 @@ assert.deepEqual(Object.values(counts),[6,6,6,6]);
 const reading=loadTemplate('provo-large-print-reading');
 const readers=Object.values(reading.components).filter(c=>c.title==='OET: Reading passage');
 assert.equal(readers.length,3);
+assert.ok(readers.every(c=>c.content.includes('data-oet-reader data-oet-word-aois')));
 const pageTemplates=readers.flatMap(c=>Array.from(c.content.matchAll(/<template data-oet-page="(\d+)">([\s\S]*?)<\/template>/g),m=>m[2]));
 assert.equal(pageTemplates.length,10);
 for(const page of pageTemplates){
@@ -267,9 +268,32 @@ console.log('Compact round-trip, constants, missing fields, profiles, rounding a
 const readingAdapter=new OpenEyeTrackLabAdapter({timingDiagnostics:false});
 const pageRows=[],trials=[],readingHooks={};
 let keyHandler,ended=0,currentLines=[];
-const fakePages=[['First line','Second line'],['Next line','Last line']].map(lines=>({content:{cloneNode:()=>lines}}));
-const mount={replaceChildren:lines=>{currentLines=lines;},querySelectorAll:()=>currentLines.map(textContent=>({textContent})),querySelector:()=>null};
-const reader={querySelectorAll:()=>fakePages,querySelector:()=>mount};
+// Mock DOM text nodes and Range geometry; browser layout is checked separately.
+const makeLine=(parts,y=100)=>{
+  const nodes=parts.map(data=>({data}));
+  const doc={
+    createTreeWalker:()=>{let i=0;return {nextNode:()=>nodes[i++]??null};},
+    createRange:()=>{
+      let start,end;
+      const absolute=(n,i)=>nodes.slice(0,nodes.indexOf(n)).reduce((s,p)=>s+p.data.length,0)+i;
+      return {setStart:(n,i)=>{start=absolute(n,i);},setEnd:(n,i)=>{end=absolute(n,i);},
+        getClientRects:()=>[{left:80+start*10,top:y,width:(end-start)*10,height:20}]};
+    }
+  };
+  return {textContent:parts.join(''),ownerDocument:doc};
+};
+assert.deepEqual(readingTokens("  can't  stop. "),[
+  {text:"can't",start:2,end:7},{text:"stop.",start:9,end:14}
+]);
+const testWords=collectReadingWords({querySelectorAll:()=>[makeLine(['hel','lo world!'])]}, {itemId:7,page:2,passageOffset:5});
+assert.deepEqual(testWords.map(w=>[w.id,w.text,w.left,w.width]),[['7:w6','hello',80,50],['7:w7','world!',140,60]]);
+const fakePages=[['First line','Second line'],['Next line','Last line']].map(lines=>({content:{
+  cloneNode:()=>lines,
+  querySelectorAll:()=>lines.map(t=>({textContent:t}))
+}}));
+assert.equal(readingWordCount(fakePages[0].content),4);
+const mount={replaceChildren:lines=>{currentLines=lines;},querySelectorAll:selector=>selector==='.oet-reading-line'?currentLines.map((t,i)=>makeLine([t],100+i*200)):[],querySelector:()=>null};
+const reader={querySelectorAll:()=>fakePages,querySelector:()=>mount,hasAttribute:name=>name==='data-oet-word-aois'};
 const readerComponent={
   options:{title:'OET: Reading passage',el:{querySelector:()=>reader},datastore:{commit:r=>pageRows.push(r)}},
   parameters:{source_corpus:'Provo',provo_item_id:7},
@@ -294,4 +318,10 @@ assert.equal(new Set(pageRows.map(r=>r.oet_component_id)).size,4);
 assert.equal(readingAdapter.markers.length,12);
 assert.deepEqual(readingAdapter.markers.filter(m=>m.phase==='show').map(m=>m.id),pageRows.map(r=>r.oet_component_id));
 assert.equal(trials.at(-1),null);
+const pageShows=readingAdapter.markers.filter(m=>m.phase==='show');
+assert.deepEqual(pageShows.map(m=>m.reading.page_visit),[1,1,2,2]);
+assert.deepEqual(pageShows.map(m=>m.words.map(w=>w.word_in_passage)),[[1,2,3,4],[5,6,7,8],[1,2,3,4],[5,6,7,8]]);
+assert.deepEqual(pageShows[0].words,pageShows[2].words);
+assert.ok(pageShows.every(m=>m.wordAoiSchema===1&&m.words.every(w=>w.geometry_valid)));
+assert.ok(readingAdapter.markers.filter(m=>m.phase!=='show').every(m=>!('words' in m)));
 console.log('Reading navigation, visit IDs, repeated-key protection and page-level data checks passed.');
