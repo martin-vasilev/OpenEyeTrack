@@ -644,7 +644,7 @@ try{
   empty.loadSdk=async()=>({calibrationPreparationMarkup:()=>''});
   await assert.rejects(()=>empty.preloadPreparation(),/Preparation guide is empty/);
 }finally{Object.assign(globalThis,savedPrepGlobals);}
-for(const s of [study,reading,pro,scene])assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('adapter.mjs?v=0.4.14'));
+for(const s of [study,reading,pro,scene])assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('adapter.mjs?v=0.4.15'));
 console.log('Early shared preparation preload, atomic guide mounting, camera consent ordering and retry guards passed.');
 
 assert.equal(new OpenEyeTrackLabAdapter().options.calibrationTargetProgress,'none');
