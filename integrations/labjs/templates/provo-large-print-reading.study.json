@@ -138,7 +138,7 @@
       ],
       "metadata": {
         "title": "OpenEyeTrack – Large-print Provo reading",
-        "description": "Three Provo passages (MoTR stimulus table item IDs 7, 20, 37) from public-domain fiction; short paginated text and original comprehension questions. Corpus: Luke & Christianson (2018), doi:10.3758/s13428-017-0908-4. Demonstration only, not a validated experimental instrument. Add study-specific consent before participant testing. Arrow-key navigation within passages, separate records for every visit, and text lines centred in vertical thirds. Automatic word AOIs with rendered CSS-pixel bounds and stable passage token IDs.",
+        "description": "Three Provo passages (MoTR stimulus table item IDs 7, 20, 37) from public-domain fiction; short paginated text and original comprehension questions. Corpus: Luke & Christianson (2018), doi:10.3758/s13428-017-0908-4. Demonstration only, not a validated experimental instrument. Add study-specific consent before participant testing. Arrow-key navigation within passages, separate records for every visit, and text lines centred in vertical thirds. Automatic word AOIs with rendered CSS-pixel bounds and stable passage token IDs. Full-viewport-third line assignment regions are saved separately from exact text bounds.",
         "repository": "https://github.com/martin-vasilev/OpenEyeTrack",
         "contributors": "OpenEyeTrack"
       },
@@ -146,7 +146,7 @@
         {
           "title": "OpenEyeTrack: load and attach",
           "message": "after:prepare",
-          "code": "const { OpenEyeTrackLabAdapter } = await import('https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/adapter.mjs?v=0.4.2');\nconst setup = this.options.content.find(c => c.options.title === 'OET: Setup');\nif (!setup) throw new Error('Missing OET: Setup component');\nconst calibration = setup.parameters;\nthis.oet = new OpenEyeTrackLabAdapter({\n  // Edit the OET: Setup open-box (Parameters) panel; custom counts are used only in custom mode.\n  preset: calibration.calibrationPreset,\n  customCalibration: {\n    points: calibration.calibrationPoints,\n    repetitions: calibration.calibrationRuns\n  },\n  retryPreset: calibration.calibrationRetry,\n  calibrationQualityGate: calibration.calibrationQualityGate ?? true,\n  maxAttempts: calibration.maxAttempts ?? 3,\n  maxValidationPx: calibration.maxValidationPx ?? 100,\n  maxPointErrorPx: calibration.maxPointErrorPx ?? 200,\n  maxPrecisionPx: calibration.maxPrecisionPx ?? 25,\n  maxDataLoss: calibration.maxDataLoss ?? 0.2,\n  recordingProfile: calibration.recordingProfile ?? 'standard',\n  compactData: calibration.compactData ?? true,\n  timingDiagnostics: calibration.timingDiagnostics ?? false,\n  gazeDecimalPlaces: calibration.gazeDecimalPlaces ?? -1,\n  titlePrefix: 'ET:',\n  // sdkBase: './openeyetrack/', // If SDK assets are bundled locally\n});\nthis.oet.attach(this);"
+          "code": "const { OpenEyeTrackLabAdapter } = await import('https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/adapter.mjs?v=0.4.3');\nconst setup = this.options.content.find(c => c.options.title === 'OET: Setup');\nif (!setup) throw new Error('Missing OET: Setup component');\nconst calibration = setup.parameters;\nthis.oet = new OpenEyeTrackLabAdapter({\n  // Edit the OET: Setup open-box (Parameters) panel; custom counts are used only in custom mode.\n  preset: calibration.calibrationPreset,\n  customCalibration: {\n    points: calibration.calibrationPoints,\n    repetitions: calibration.calibrationRuns\n  },\n  retryPreset: calibration.calibrationRetry,\n  calibrationQualityGate: calibration.calibrationQualityGate ?? true,\n  maxAttempts: calibration.maxAttempts ?? 3,\n  maxValidationPx: calibration.maxValidationPx ?? 100,\n  maxPointErrorPx: calibration.maxPointErrorPx ?? 200,\n  maxPrecisionPx: calibration.maxPrecisionPx ?? 25,\n  maxDataLoss: calibration.maxDataLoss ?? 0.2,\n  recordingProfile: calibration.recordingProfile ?? 'standard',\n  compactData: calibration.compactData ?? true,\n  timingDiagnostics: calibration.timingDiagnostics ?? false,\n  gazeDecimalPlaces: calibration.gazeDecimalPlaces ?? -1,\n  titlePrefix: 'ET:',\n  // sdkBase: './openeyetrack/', // If SDK assets are bundled locally\n});\nthis.oet.attach(this);"
         },
         {
           "title": "OpenEyeTrack: save and close",
@@ -359,7 +359,7 @@
       "parameters": [],
       "responses": [],
       "messageHandlers": [],
-      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row. Word AOIs are measured automatically from the visible text by the browser on every page visit. Keep the data-oet-word-aois attribute enabled."
+      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row. Word AOIs are measured automatically from the visible text by the browser on every page visit. Keep the data-oet-word-aois attribute enabled. Line assignment regions cover whole viewport thirds; two-line pages leave the middle third unassigned."
     },
     "p20-reader": {
       "id": "p20-reader",
@@ -370,7 +370,7 @@
       "parameters": [],
       "responses": [],
       "messageHandlers": [],
-      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row. Word AOIs are measured automatically from the visible text by the browser on every page visit. Keep the data-oet-word-aois attribute enabled."
+      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row. Word AOIs are measured automatically from the visible text by the browser on every page visit. Keep the data-oet-word-aois attribute enabled. Line assignment regions cover whole viewport thirds; two-line pages leave the middle third unassigned."
     },
     "p37-reader": {
       "id": "p37-reader",
@@ -381,7 +381,7 @@
       "parameters": [],
       "responses": [],
       "messageHandlers": [],
-      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row. Word AOIs are measured automatically from the visible text by the browser on every page visit. Keep the data-oet-word-aois attribute enabled."
+      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row. Word AOIs are measured automatically from the visible text by the browser on every page visit. Keep the data-oet-word-aois attribute enabled. Line assignment regions cover whole viewport thirds; two-line pages leave the middle third unassigned."
     }
   },
   "files": {
