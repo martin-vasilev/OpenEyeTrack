@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.4.2 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.4.3 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.4.2';
+export const ADAPTER_VERSION = '0.4.3';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -131,6 +131,16 @@ export function decideCalibration(result,config,options,changed,hasCalibration) 
 }
 // Whitespace-delimited display tokens, retaining punctuation and case.
 // Positions are UTF-16 offsets, as required by DOM Range.
+// Analysis AOIs are separate from the actual rendered text rectangles.
+// Only occupied thirds receive a line ID; a two-line page leaves the middle empty.
+export function readingLineBands(regions,width,height) {
+  const lines=regions.filter(r=>/^line-\d+$/.test(r.id));
+  return [0,1,2].map(band=>{
+    const line=lines.find(r=>Math.min(2,Math.max(0,Math.floor((r.top+r.height/2)/(height/3))))===band);
+    return {band:band+1,line:line?Number(line.id.slice(5)):null,
+      left:0,top:height*band/3,width,height:height/3};
+  });
+}
 export function readingTokens(text) {
   return Array.from(text.matchAll(/\S+/gu), m=>({text:m[0],start:m.index,end:m.index+m[0].length}));
 }
@@ -372,6 +382,8 @@ export class OpenEyeTrackLabAdapter {
       if (readingContext) {
         marker.reading = {passage_id:readingContext.itemId,page:readingContext.page,page_visit:readingContext.visit};
         marker.wordAoiSchema = 1;
+        marker.lineAssignmentSchema = 1;
+        marker.lineAssignmentRegions = readingLineBands(marker.regions??[],innerWidth,innerHeight);
         marker.words = collectReadingWords(scope,readingContext);
       }
     }
