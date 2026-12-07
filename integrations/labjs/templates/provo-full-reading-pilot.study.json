@@ -9,7 +9,7 @@
       "id": "1",
       "type": "lab.html.Screen",
       "title": "Instructions",
-      "content": "<main class=\"oet-instruction\"><div><h2>OpenEyeTrack – Full Provo reading pilot</h2><p>Read each of the 55 passages naturally and for meaning. Each passage is divided into short pages.</p><p>Press the <b>Right Arrow (→)</b> to move to the next page and the <b>Left Arrow (←)</b> to return to an earlier page of the same passage. Press Right Arrow on the final page to start the comprehension question. You cannot return to a passage after leaving it.</p><p>Answer each question using Y or N. Keep your head comfortably steady. The study will enter full-screen mode before webcam calibration; please remain in full screen until the end.</p><p>There are five blocks of 11 passages. Take a break after each of the first four blocks; a short recalibration and accuracy check follows each break. The camera remains active locally during breaks. Press Space to begin webcam setup.</p></div></main>",
+      "content": "<main class=\"oet-instruction\"><div><h2>OpenEyeTrack – Full Provo reading pilot</h2><p>Read each of the 55 passages naturally and for meaning. Each passage is divided into short pages.</p><p>Press the <b>Right Arrow (→)</b> to move to the next page and the <b>Left Arrow (←)</b> to return to an earlier page of the same passage. Press Right Arrow on the final page to start the comprehension question. You cannot return to a passage after leaving it.</p><p>Answer each question using Y or N. Keep your head comfortably steady. The study will enter full-screen mode before webcam calibration; please remain in full screen until the end.</p><p>After calibration, you will complete a short guided practice and a practice passage. There are five blocks of 11 study passages. Take a break after each of the first four blocks; a short recalibration and accuracy check follows each break. The camera remains active locally during breaks. Press Space to begin webcam setup.</p></div></main>",
       "files": [],
       "parameters": [],
       "responses": [
@@ -251,8 +251,14 @@
       "type": "lab.flow.Sequence",
       "title": "root",
       "children": [
+        "prolific-id",
         "1",
         "5",
+        "practice-intro",
+        "guided-practice",
+        "practice-reading-intro",
+        "practice-reading",
+        "practice-feedback",
         "reading-block",
         "4"
       ],
@@ -266,7 +272,7 @@
       ],
       "metadata": {
         "title": "OpenEyeTrack – Full Provo reading pilot (55 passages)",
-        "description": "Full 55-passage Provo reading pilot, from supplied Texts(1).zip (2745 words; source whitespace normalised, original characters retained). All passages randomly ordered with original corpus item IDs; 11-passage blocks with four self-paced breaks and short recalibration/validation. Yes/no questions written for this study, not official Provo norms. Large-print two/three-line pages, arrow navigation, word AOIs, fullscreen, drift checks and optional local head realignment. Requires approved participant information/consent, hosting and Prolific completion/withdrawal configuration before live recruitment.",
+        "description": "Full 55-passage Provo reading pilot, from supplied Texts(1).zip (2745 words; source whitespace normalised, original characters retained). All passages randomly ordered with original corpus item IDs; 11-passage blocks with four self-paced breaks and short recalibration/validation. Yes/no questions written for this study, not official Provo norms. Large-print two/three-line pages, arrow navigation, word AOIs, fullscreen, drift checks and optional local head realignment. Requires approved participant information/consent, hosting and Prolific completion/withdrawal configuration before live recruitment. Includes confirmed Prolific participant ID before setup, guided arrow-key navigation and one original practice passage with comprehension question and feedback. Practice is excluded from the 55-item corpus and break counters.",
         "repository": "https://github.com/martin-vasilev/OpenEyeTrack",
         "contributors": "OpenEyeTrack"
       },
@@ -274,7 +280,7 @@
         {
           "title": "OpenEyeTrack: load and attach",
           "message": "after:prepare",
-          "code": "// Require the study-supplied font before attaching the camera setup.\ntry {\n  if (!document.fonts) throw new Error('Browser does not support web fonts');\n  const faces = await document.fonts.load('400 52px \"OET Cascadia Mono\"', \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,;'-+\");\n  await document.fonts.ready;\n  if (!faces.length || !faces.every(face => face.status === 'loaded')) throw new Error('Study font did not load');\n} catch (error) {\n  alert('The reading study font could not load. Please reload the study. No eye-tracking trials will start.');\n  throw error;\n}\nthis.data.oet_reading_font = 'Cascadia Mono Latin 400 (pinned webfont)';\nconst { OpenEyeTrackLabAdapter } = await import('https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/adapter.mjs?v=0.4.16');\nconst setup = this.options.content.find(c => c.options.title === 'OET: Setup');\nif (!setup) throw new Error('Missing OET: Setup component');\nconst calibration = setup.parameters;\nthis.oet = new OpenEyeTrackLabAdapter({\n  // Edit the OET: Setup open-box (Parameters) panel; custom counts are used only in custom mode.\n  requireFullscreen: true,\n  readingBreak: {total:55,every:calibration.breakEveryPassages??11,points:calibration.breakRecalibrationPoints??9,repetitions:calibration.breakRecalibrationRuns??1,maxAttempts:calibration.breakRecalibrationMaxAttempts??2},\n  head: {\n    enabled: calibration.headRealignmentEnabled ?? false,\n    guide: calibration.headRealignmentGuide ?? 'outline',\n    maxDistance: calibration.headMaxDistance ?? 3,\n    maxTranslation: calibration.headMaxTranslation ?? 0.03,\n    maxScaleChange: calibration.headMaxScaleChange ?? 0.08,\n    maxYawDeg: calibration.headMaxYawDeg ?? 5,\n    maxPitchDeg: calibration.headMaxPitchDeg ?? 5,\n    maxRollDeg: calibration.headMaxRollDeg ?? 5,\n    movementMs: calibration.headMovementDurationMs ?? 1000,\n    holdMs: calibration.headRealignmentHoldMs ?? 1000,\n    timeoutMs: calibration.headRealignmentTimeoutMs ?? 30000,\n    driftAfter: calibration.driftCheckAfterRealignment ?? true\n  },\n  drift: {\n    enabled: calibration.driftCheckEnabled ?? false,\n    layout: calibration.driftCheckLayout ?? 'vertical3',\n    every: calibration.driftCheckEvery ?? 1,\n    settleMs: calibration.driftSettleMs ?? 700,\n    sampleMs: calibration.driftSampleMs ?? 1000,\n    maxErrorPx: calibration.driftMaxErrorPx ?? 100,\n    maxPrecisionPx: calibration.driftMaxPrecisionPx ?? 25,\n    minValidFraction: calibration.driftMinValidFraction ?? 0.8,\n    minValidSamples: calibration.driftMinValidSamples ?? 10\n  },\n  calibrationTargetProgress: calibration.calibrationTargetProgress ?? 'none',\n  preset: calibration.calibrationPreset,\n  customCalibration: {\n    points: calibration.calibrationPoints,\n    repetitions: calibration.calibrationRuns\n  },\n  retryPreset: calibration.calibrationRetry,\n  calibrationQualityGate: calibration.calibrationQualityGate ?? true,\n  maxAttempts: calibration.maxAttempts ?? 3,\n  maxValidationPx: calibration.maxValidationPx ?? 100,\n  maxPointErrorPx: calibration.maxPointErrorPx ?? 200,\n  maxPrecisionPx: calibration.maxPrecisionPx ?? 25,\n  maxDataLoss: calibration.maxDataLoss ?? 0.2,\n  recordingProfile: calibration.recordingProfile ?? 'standard',\n  compactData: calibration.compactData ?? true,\n  timingDiagnostics: calibration.timingDiagnostics ?? false,\n  gazeDecimalPlaces: calibration.gazeDecimalPlaces ?? -1,\n  titlePrefix: 'ET:',\n  // sdkBase: './openeyetrack/', // If SDK assets are bundled locally\n});\nthis.oet.attach(this);"
+          "code": "// Require the study-supplied font before attaching the camera setup.\ntry {\n  if (!document.fonts) throw new Error('Browser does not support web fonts');\n  const faces = await document.fonts.load('400 52px \"OET Cascadia Mono\"', \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,;'-+\");\n  await document.fonts.ready;\n  if (!faces.length || !faces.every(face => face.status === 'loaded')) throw new Error('Study font did not load');\n} catch (error) {\n  alert('The reading study font could not load. Please reload the study. No eye-tracking trials will start.');\n  throw error;\n}\nthis.data.oet_reading_font = 'Cascadia Mono Latin 400 (pinned webfont)';\nconst { OpenEyeTrackLabAdapter } = await import('https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/adapter.mjs?v=0.4.17');\nconst setup = this.options.content.find(c => c.options.title === 'OET: Setup');\nif (!setup) throw new Error('Missing OET: Setup component');\nconst calibration = setup.parameters;\nthis.oet = new OpenEyeTrackLabAdapter({\n  // Edit the OET: Setup open-box (Parameters) panel; custom counts are used only in custom mode.\n  requireFullscreen: true,\n  readingBreak: {total:55,every:calibration.breakEveryPassages??11,points:calibration.breakRecalibrationPoints??9,repetitions:calibration.breakRecalibrationRuns??1,maxAttempts:calibration.breakRecalibrationMaxAttempts??2},\n  head: {\n    enabled: calibration.headRealignmentEnabled ?? false,\n    guide: calibration.headRealignmentGuide ?? 'outline',\n    maxDistance: calibration.headMaxDistance ?? 3,\n    maxTranslation: calibration.headMaxTranslation ?? 0.03,\n    maxScaleChange: calibration.headMaxScaleChange ?? 0.08,\n    maxYawDeg: calibration.headMaxYawDeg ?? 5,\n    maxPitchDeg: calibration.headMaxPitchDeg ?? 5,\n    maxRollDeg: calibration.headMaxRollDeg ?? 5,\n    movementMs: calibration.headMovementDurationMs ?? 1000,\n    holdMs: calibration.headRealignmentHoldMs ?? 1000,\n    timeoutMs: calibration.headRealignmentTimeoutMs ?? 30000,\n    driftAfter: calibration.driftCheckAfterRealignment ?? true\n  },\n  drift: {\n    enabled: calibration.driftCheckEnabled ?? false,\n    layout: calibration.driftCheckLayout ?? 'vertical3',\n    every: calibration.driftCheckEvery ?? 1,\n    settleMs: calibration.driftSettleMs ?? 700,\n    sampleMs: calibration.driftSampleMs ?? 1000,\n    maxErrorPx: calibration.driftMaxErrorPx ?? 100,\n    maxPrecisionPx: calibration.driftMaxPrecisionPx ?? 25,\n    minValidFraction: calibration.driftMinValidFraction ?? 0.8,\n    minValidSamples: calibration.driftMinValidSamples ?? 10\n  },\n  calibrationTargetProgress: calibration.calibrationTargetProgress ?? 'none',\n  preset: calibration.calibrationPreset,\n  customCalibration: {\n    points: calibration.calibrationPoints,\n    repetitions: calibration.calibrationRuns\n  },\n  retryPreset: calibration.calibrationRetry,\n  calibrationQualityGate: calibration.calibrationQualityGate ?? true,\n  maxAttempts: calibration.maxAttempts ?? 3,\n  maxValidationPx: calibration.maxValidationPx ?? 100,\n  maxPointErrorPx: calibration.maxPointErrorPx ?? 200,\n  maxPrecisionPx: calibration.maxPrecisionPx ?? 25,\n  maxDataLoss: calibration.maxDataLoss ?? 0.2,\n  recordingProfile: calibration.recordingProfile ?? 'standard',\n  compactData: calibration.compactData ?? true,\n  timingDiagnostics: calibration.timingDiagnostics ?? false,\n  gazeDecimalPlaces: calibration.gazeDecimalPlaces ?? -1,\n  titlePrefix: 'ET:',\n  // sdkBase: './openeyetrack/', // If SDK assets are bundled locally\n});\nthis.oet.attach(this);"
         },
         {
           "title": "OpenEyeTrack: save and close",
@@ -5190,6 +5196,216 @@
       ],
       "messageHandlers": [],
       "correctResponse": "no"
+    },
+    "prolific-id": {
+      "id": "prolific-id",
+      "type": "lab.html.Screen",
+      "title": "OET: Prolific ID",
+      "content": "<main class=\"oet-instruction\"><div><h2>Participant ID</h2><p>What is your Prolific ID?</p><p class=\"oet-id-help\">Please enter or confirm your Prolific participant ID. This allows us to match your study data to your participation on Prolific.</p><form data-oet-prolific-form class=\"oet-id-form\"><label for=\"oet-pid\">Prolific ID</label><input id=\"oet-pid\" name=\"prolific_id\" type=\"text\" required maxlength=\"128\" autocomplete=\"off\" autocapitalize=\"off\" spellcheck=\"false\" placeholder=\"Enter your Prolific ID\"><p data-oet-prolific-status role=\"status\" aria-live=\"polite\"></p><button type=\"submit\">Continue</button></form></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "practice-intro": {
+      "id": "practice-intro",
+      "type": "lab.html.Screen",
+      "title": "ET: Practice instructions",
+      "content": "<main class=\"oet-instruction\"><div><h2>Let's practise first</h2><p>You will first try turning pages, then read a short practice passage and answer a question.</p><p><kbd>←</kbd> Previous page &nbsp;&nbsp; <kbd>→</kbd> Next page</p><p>Pressing Right Arrow on the final page takes you to the question. You cannot return to a passage once you leave it.</p><p class=\"oet-practice-continue\">Press Space to continue.</p></div></main>",
+      "files": [],
+      "parameters": [
+        {
+          "name": "phase",
+          "value": "practice",
+          "type": "string"
+        }
+      ],
+      "responses": [
+        {
+          "label": "continue",
+          "event": "keypress",
+          "target": "",
+          "filter": "Space"
+        }
+      ],
+      "messageHandlers": []
+    },
+    "guided-reader": {
+      "id": "guided-reader",
+      "type": "lab.html.Screen",
+      "title": "OET: Reading passage",
+      "content": "<div data-oet-reader data-oet-word-aois><div data-oet-page-mount></div>\n<div class=\"oet-practice-guide\" data-oet-practice-guide role=\"status\" aria-live=\"polite\"></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-2\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">This is the first page.</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">Read the text at your own pace.</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-2\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">This is the second page.</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">You can return to page one.</span></div></template>\n</div>",
+      "files": [],
+      "parameters": [
+        {
+          "name": "practice_guided",
+          "value": "true",
+          "type": "boolean"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Guided navigation: required keys Right, Left, Right, Right. Only practice prompts are shown in the middle third."
+    },
+    "guided-practice": {
+      "id": "guided-practice",
+      "type": "lab.flow.Sequence",
+      "title": "Guided navigation practice",
+      "children": [
+        "guided-reader"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "phase",
+          "value": "practice",
+          "type": "string"
+        },
+        {
+          "name": "source_corpus",
+          "value": "Practice",
+          "type": "string"
+        },
+        {
+          "name": "provo_item_id",
+          "value": "-1",
+          "type": "number"
+        },
+        {
+          "name": "page_count",
+          "value": "2",
+          "type": "number"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "practice-reading-intro": {
+      "id": "practice-reading-intro",
+      "type": "lab.html.Screen",
+      "title": "ET: Practice reading instructions",
+      "content": "<main class=\"oet-instruction\"><div><h2>Now try a practice passage</h2><p>Read naturally for meaning. Use the arrow keys to move between pages, just as you did in the example.</p><p>After the final page, answer a question using <kbd>Y</kbd> for Yes or <kbd>N</kbd> for No.</p><p class=\"oet-practice-continue\">Press Space to continue.</p></div></main>",
+      "files": [],
+      "parameters": [
+        {
+          "name": "phase",
+          "value": "practice",
+          "type": "string"
+        }
+      ],
+      "responses": [
+        {
+          "label": "continue",
+          "event": "keypress",
+          "target": "",
+          "filter": "Space"
+        }
+      ],
+      "messageHandlers": []
+    },
+    "practice-reader": {
+      "id": "practice-reader",
+      "type": "lab.html.Screen",
+      "title": "OET: Reading passage",
+      "content": "<div data-oet-reader data-oet-word-aois><div data-oet-page-mount></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">On Saturday morning, Maya</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">walked to the park near her</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">house with a small notebook.</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">She sat on a wooden bench</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">and watched the birds beside</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">the pond for a few minutes.</span></div></template>\n<template data-oet-page=\"3\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">Before leaving, she wrote</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">down the names of the birds</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">she had seen.</span></div></template>\n</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Original non-Provo practice passage, same rendering and navigation as the experimental passages."
+    },
+    "practice-fix": {
+      "id": "practice-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Practice reading start",
+      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "700"
+    },
+    "practice-question": {
+      "id": "practice-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Practice comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Did Maya bring a notebook to the park?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "yes"
+    },
+    "practice-feedback": {
+      "id": "practice-feedback",
+      "type": "lab.html.Screen",
+      "title": "ET: Practice feedback",
+      "content": "<main class=\"oet-instruction\"><div><h2>Practice complete</h2><p>The correct answer was Yes: Maya brought a small notebook to the park.</p><p>You are now ready to begin the 55 study passages. Read at your usual pace, keep your head comfortably steady, and use the same keys.</p><p class=\"oet-practice-continue\">Press Space to continue.</p></div></main>",
+      "files": [],
+      "parameters": [
+        {
+          "name": "phase",
+          "value": "practice",
+          "type": "string"
+        }
+      ],
+      "responses": [
+        {
+          "label": "continue",
+          "event": "keypress",
+          "target": "",
+          "filter": "Space"
+        }
+      ],
+      "messageHandlers": []
+    },
+    "practice-reading": {
+      "id": "practice-reading",
+      "type": "lab.flow.Sequence",
+      "title": "Practice passage (not Provo)",
+      "children": [
+        "practice-fix",
+        "practice-reader",
+        "practice-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "phase",
+          "value": "practice",
+          "type": "string"
+        },
+        {
+          "name": "source_corpus",
+          "value": "Practice",
+          "type": "string"
+        },
+        {
+          "name": "provo_item_id",
+          "value": "-2",
+          "type": "number"
+        },
+        {
+          "name": "page_count",
+          "value": "3",
+          "type": "number"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
     }
   },
   "files": {
@@ -5199,7 +5415,7 @@
         "source": "library"
       },
       "style.css": {
-        "content": "data:text/css,%40font-face%7Bfont-family%3A%22OET%20Cascadia%20Mono%22%3Bsrc%3Aurl(%22https%3A%2F%2Fmartin-vasilev.github.io%2FOpenEyeTrack%2Fintegrations%2Flabjs%2Ftemplates%2Ffonts%2Fcascadia-mono-latin-400-normal.woff2%22)%20format(%22woff2%22)%3Bfont-weight%3A400%3Bfont-style%3Anormal%3Bfont-display%3Ablock%3B%7D%20body%20%7Bbackground%3A%23f4f6f8%3Bcolor%3A%23172033%3B%7D%20.oet-instruction%7Bposition%3Afixed%3Binset%3A0%3Bdisplay%3Agrid%3Bplace-items%3Acenter%3Btext-align%3Acenter%3Bpadding%3A5vw%3Bfont%3A24px%20system-ui%3B%7D%20.oet-instruction%3Ediv%7Bmax-width%3A900px%3B%7D%20.oet-cross%7Bposition%3Afixed%3Bleft%3A50%25%3Btop%3A50%25%3Btransform%3Atranslate(-50%25%2C-50%25)%3Bfont%3A700%2064px%20Arial%2Csans-serif%3Bcolor%3A%23172033%3B%7D%20.oet-reading%7Bposition%3Afixed%3Bleft%3A8vw%3Btop%3A0%3Bwidth%3A84vw%3Bheight%3A100vh%3Bfont-family%3A%22OET%20Cascadia%20Mono%22%2Cmonospace%3Bfont-size%3Amin(52px%2C4.35vw%2C8vh)%3Bfont-weight%3A400%3Bline-height%3A1.3%3Bcolor%3A%23172033%3B%7D%20.oet-reading-line%7Bposition%3Aabsolute%3Bleft%3A0%3Bdisplay%3Ablock%3Bwidth%3Amax-content%3Bwhite-space%3Apre%3Bmargin%3A0%3Btransform%3AtranslateY(-50%25)%3B%7D%20.oet-reading-line%3Anth-child(1)%7Btop%3A16.666667%25%3B%7D%20.oet-reading-line%3Anth-child(2)%7Btop%3A50%25%3B%7D%20.oet-reading-line%3Anth-child(3)%2C.oet-lines-2%20.oet-reading-line%3Anth-child(2)%7Btop%3A83.333333%25%3B%7D%20.oet-read-fix%7Bposition%3Afixed%3Bleft%3A8vw%3Btop%3A16.666667vh%3Btransform%3AtranslateY(-50%25)%3Bfont%3A400%20min(52px%2C4.35vw%2C8vh)%2F1.3%20%22OET%20Cascadia%20Mono%22%2Cmonospace%3B%7D%20.oet-reading%2C.oet-read-fix%7Bfont-kerning%3Anone%3Bfont-variant-ligatures%3Anone%3Bfont-feature-settings%3A%22liga%22%200%2C%22calt%22%200%2C%22clig%22%200%3Bfont-synthesis%3Anone%3Bletter-spacing%3A0%3Bword-spacing%3A0%3B%7D",
+        "content": "data:text/css,%40font-face%7Bfont-family%3A%22OET%20Cascadia%20Mono%22%3Bsrc%3Aurl(%22https%3A%2F%2Fmartin-vasilev.github.io%2FOpenEyeTrack%2Fintegrations%2Flabjs%2Ftemplates%2Ffonts%2Fcascadia-mono-latin-400-normal.woff2%22)%20format(%22woff2%22)%3Bfont-weight%3A400%3Bfont-style%3Anormal%3Bfont-display%3Ablock%3B%7D%20body%20%7Bbackground%3A%23f4f6f8%3Bcolor%3A%23172033%3B%7D%20.oet-instruction%7Bposition%3Afixed%3Binset%3A0%3Bdisplay%3Agrid%3Bplace-items%3Acenter%3Btext-align%3Acenter%3Bpadding%3A5vw%3Bfont%3A24px%20system-ui%3B%7D%20.oet-instruction%3Ediv%7Bmax-width%3A900px%3B%7D%20.oet-cross%7Bposition%3Afixed%3Bleft%3A50%25%3Btop%3A50%25%3Btransform%3Atranslate(-50%25%2C-50%25)%3Bfont%3A700%2064px%20Arial%2Csans-serif%3Bcolor%3A%23172033%3B%7D%20.oet-reading%7Bposition%3Afixed%3Bleft%3A8vw%3Btop%3A0%3Bwidth%3A84vw%3Bheight%3A100vh%3Bfont-family%3A%22OET%20Cascadia%20Mono%22%2Cmonospace%3Bfont-size%3Amin(52px%2C4.35vw%2C8vh)%3Bfont-weight%3A400%3Bline-height%3A1.3%3Bcolor%3A%23172033%3B%7D%20.oet-reading-line%7Bposition%3Aabsolute%3Bleft%3A0%3Bdisplay%3Ablock%3Bwidth%3Amax-content%3Bwhite-space%3Apre%3Bmargin%3A0%3Btransform%3AtranslateY(-50%25)%3B%7D%20.oet-reading-line%3Anth-child(1)%7Btop%3A16.666667%25%3B%7D%20.oet-reading-line%3Anth-child(2)%7Btop%3A50%25%3B%7D%20.oet-reading-line%3Anth-child(3)%2C.oet-lines-2%20.oet-reading-line%3Anth-child(2)%7Btop%3A83.333333%25%3B%7D%20.oet-read-fix%7Bposition%3Afixed%3Bleft%3A8vw%3Btop%3A16.666667vh%3Btransform%3AtranslateY(-50%25)%3Bfont%3A400%20min(52px%2C4.35vw%2C8vh)%2F1.3%20%22OET%20Cascadia%20Mono%22%2Cmonospace%3B%7D%20.oet-reading%2C.oet-read-fix%7Bfont-kerning%3Anone%3Bfont-variant-ligatures%3Anone%3Bfont-feature-settings%3A%22liga%22%200%2C%22calt%22%200%2C%22clig%22%200%3Bfont-synthesis%3Anone%3Bletter-spacing%3A0%3Bword-spacing%3A0%3B%7D%0A.oet-practice-guide%7Bposition%3Afixed%3Bleft%3A8vw%3Bright%3A8vw%3Btop%3A50%25%3Btransform%3AtranslateY(-50%25)%3Btext-align%3Acenter%3Bfont%3A600%20clamp(15px%2C2vw%2C23px)%2F1.4%20system-ui%3Bcolor%3A%23075c67%3Bbackground%3A%23e6f2f1%3Bborder%3A1px%20solid%20%23b9d8d4%3Bborder-radius%3A10px%3Bpadding%3A12px%3Bz-index%3A10%3B%7D%0A.oet-instruction%20kbd%7Bdisplay%3Ainline-block%3Bbackground%3Awhite%3Bcolor%3A%23172033%3Bborder%3A1px%20solid%20%23a9b5c1%3Bborder-bottom-width%3A3px%3Bborder-radius%3A6px%3Bpadding%3A4px%2012px%3Bfont%3A700%201em%20system-ui%3B%7D%0A.oet-practice-continue%7Bfont-weight%3A700%3Bcolor%3A%23075c67%3B%7D%0A.oet-id-help%7Bfont-size%3A19px%3Bcolor%3A%2346546a%3B%7D%0A.oet-id-form%7Bdisplay%3Agrid%3Bgap%3A10px%3Bmax-width%3A520px%3Bmargin%3A24px%20auto%200%3Btext-align%3Aleft%3Bfont%3A18px%20system-ui%3B%7D%0A.oet-id-form%20input%7Bbox-sizing%3Aborder-box%3Bwidth%3A100%25%3Bpadding%3A12px%3Bborder%3A1px%20solid%20%2394a3b8%3Bborder-radius%3A8px%3Bfont%3A18px%20system-ui%3Bcolor%3A%23172033%3Bbackground%3Awhite%3B%7D%0A.oet-id-form%20button%7Bpadding%3A12px%2018px%3Bbackground%3A%23172033%3Bcolor%3Awhite%3Bborder%3A0%3Bborder-radius%3A9px%3Bfont%3A700%2018px%20system-ui%3Bcursor%3Apointer%3B%7D%0A.oet-id-form%20button%3Anot(%3Adisabled)%3Ahover%2C.oet-id-form%20button%3Anot(%3Adisabled)%3Afocus-visible%7Bbackground%3A%23087f5b%3Bcolor%3Awhite%3B%7D%0A.oet-id-form%20%5Brole%3Dstatus%5D%7Bfont-size%3A15px%3Bmin-height%3A1.2em%3Bmargin%3A0%3Bcolor%3A%2346546a%3B%7D%0A",
         "source": "library"
       }
     },
