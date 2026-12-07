@@ -379,7 +379,9 @@ export class OpenEyeTrackLabAdapter {
     const base = new URL(this.options.sdkBase, location.href);
     if (!base.pathname.endsWith('/')) base.pathname += '/';
     this.base = base.href;
-    const sdk = await import(new URL('openeyetrack.es.js',base).href);
+    const sdkUrl = new URL('openeyetrack.es.js',base);
+    sdkUrl.searchParams.set('adapter',ADAPTER_VERSION);
+    const sdk = await import(sdkUrl.href);
     if (String(sdk.OPEN_EYE_TRACK_API_VERSION) !== '1') throw new Error('Unsupported OpenEyeTrack Experiment API');
     this.sdk = sdk;
     const worker = new URL('workers/face-landmarker.worker.js',base);
@@ -681,9 +683,6 @@ export class OpenEyeTrackLabAdapter {
   async realignHead(component,context) {
     if(!this.headConfig.enabled||!this.headMonitor.pending||!this.headMesh)return false;
     const cfg=this.headConfig;
-    // If the participant already moved back, allow the monitor to clear the
-    // pending flag; do not require a prompt for a historical movement alone.
-    if(this.headCurrent&&performance.now()-this.headCurrent.t<=500&&!this.headCurrent.pose.exceeded&&!this.headMonitor.pending)return false;
     const id=this.sessionId+':'+(++this.counter);
     const started=now(),before=this.headCurrent?.pose??null;
     let overlay=null,preview=null,disposed=false,skipped=false,heldSince=null,heldFrame=null,heldStamp=null,success=false,reason='timeout';
@@ -726,7 +725,8 @@ export class OpenEyeTrackLabAdapter {
       const deadline=performance.now()+cfg.timeoutMs;
       while(!disposed&&this.recording&&!skipped&&performance.now()<deadline){
         const current=this.headCurrent;
-        const fresh=current&&performance.now()-current.t<=500&&!document.hidden;
+        const stableGeometry=JSON.stringify(geometry())===JSON.stringify(this.acceptedGeometry);
+        const fresh=current&&performance.now()-current.t<=500&&!document.hidden&&stableGeometry;
         const pose=fresh?evaluateHeadPose(current.features,this.headReference,cfg,.8):null;
         if(pose?.usable&&!pose.exceeded){
           if(heldFrame!==current.face){
@@ -737,7 +737,7 @@ export class OpenEyeTrackLabAdapter {
           if(heldStamp-heldSince>=cfg.holdMs){success=true;reason='aligned';break;}
         }else{
           heldSince=null;heldStamp=null;heldFrame=null;
-          status.textContent=fresh?'Align your face with the amber reference':'Keep one face visible to the camera';
+          status.textContent=!stableGeometry?'Restore the original browser window or fullscreen before continuing.':fresh?'Align your face with the amber reference':'Keep one face visible to the camera';
         }
         draw();await wait(50);
       }
