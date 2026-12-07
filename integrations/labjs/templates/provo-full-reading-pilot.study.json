@@ -9,7 +9,7 @@
       "id": "1",
       "type": "lab.html.Screen",
       "title": "Instructions",
-      "content": "<main class=\"oet-instruction\"><div><h2>OpenEyeTrack – Full Provo reading pilot</h2><p>Read each of the 55 passages naturally and for meaning. Each passage is divided into short pages.</p><p>Press the <b>Right Arrow (→)</b> to move to the next page and the <b>Left Arrow (←)</b> to return to an earlier page of the same passage. Press Right Arrow on the final page to start the comprehension question. You cannot return to a passage after leaving it.</p><p>Answer each question using Y or N. Keep your head comfortably steady. The study will enter full-screen mode before webcam calibration; please remain in full screen until the end.</p><p>After calibration, you will complete a short guided practice and a practice passage. There are five blocks of 11 study passages. Take a break after each of the first four blocks; a short recalibration and accuracy check follows each break. The camera remains active locally during breaks. Press Space to begin webcam setup.</p></div></main>",
+      "content": "<main class=\"oet-instruction\"><div><h2>OpenEyeTrack – Full Provo reading pilot</h2><p>Read each of the 55 passages naturally and for meaning. Each passage is divided into short pages.</p><p>Press the <b>Right Arrow (→)</b> to move to the next page and the <b>Left Arrow (←)</b> to return to an earlier page of the same passage. Press Right Arrow on the final page to start the comprehension question. You cannot return to a passage after leaving it.</p><p>Answer each question using Y or N. Keep your head comfortably steady. The study will enter full-screen mode before webcam calibration; please remain in full screen until the end.</p><p>After calibration, you will complete a short guided practice and two practice passages. There are five blocks of 11 study passages. Take a break after each of the first four blocks; a short recalibration and accuracy check follows each break. The camera remains active locally during breaks. Press Space to begin webcam setup.</p></div></main>",
       "files": [],
       "parameters": [],
       "responses": [
@@ -258,6 +258,8 @@
         "guided-practice",
         "practice-reading-intro",
         "practice-reading",
+        "practice-1-feedback",
+        "practice-2-reading",
         "practice-feedback",
         "reading-block",
         "4"
@@ -272,7 +274,7 @@
       ],
       "metadata": {
         "title": "OpenEyeTrack – Full Provo reading pilot (55 passages)",
-        "description": "Full 55-passage Provo reading pilot, from supplied Texts(1).zip (2745 words; source whitespace normalised, original characters retained). All passages randomly ordered with original corpus item IDs; 11-passage blocks with four self-paced breaks and short recalibration/validation. Yes/no questions written for this study, not official Provo norms. Large-print two/three-line pages, arrow navigation, word AOIs, fullscreen, drift checks and optional local head realignment. Requires approved participant information/consent, hosting and Prolific completion/withdrawal configuration before live recruitment. Includes confirmed Prolific participant ID before setup, guided arrow-key navigation and one original practice passage with comprehension question and feedback. Practice is excluded from the 55-item corpus and break counters.",
+        "description": "Full 55-passage Provo reading pilot, from supplied Texts(1).zip (2745 words; source whitespace normalised, original characters retained). All passages randomly ordered with original corpus item IDs; 11-passage blocks with four self-paced breaks and short recalibration/validation. Yes/no questions written for this study, not official Provo norms. Large-print two/three-line pages, arrow navigation, word AOIs, fullscreen, drift checks and optional local head realignment. Requires approved participant information/consent, hosting and Prolific completion/withdrawal configuration before live recruitment. Includes confirmed Prolific participant ID before setup, guided arrow-key navigation and two original two-page practice passages, each with a comprehension question and feedback. Practice is excluded from the 55-item corpus and break counters.",
         "repository": "https://github.com/martin-vasilev/OpenEyeTrack",
         "contributors": "OpenEyeTrack"
       },
@@ -5211,7 +5213,7 @@
       "id": "practice-intro",
       "type": "lab.html.Screen",
       "title": "ET: Practice instructions",
-      "content": "<main class=\"oet-instruction\"><div><h2>Let's practise first</h2><p>You will first try turning pages, then read a short practice passage and answer a question.</p><p><kbd>←</kbd> Previous page &nbsp;&nbsp; <kbd>→</kbd> Next page</p><p>Pressing Right Arrow on the final page takes you to the question. You cannot return to a passage once you leave it.</p><p class=\"oet-practice-continue\">Press Space to continue.</p></div></main>",
+      "content": "<main class=\"oet-instruction\"><div><h2>Let's practise first</h2><p>You will first try turning pages, then read two short practice passages and answer a question after each.</p><p><kbd>←</kbd> Previous page &nbsp;&nbsp; <kbd>→</kbd> Next page</p><p>Pressing Right Arrow on the final page takes you to the question. You cannot return to a passage once you leave it.</p><p class=\"oet-practice-continue\">Press Space to continue.</p></div></main>",
       "files": [],
       "parameters": [
         {
@@ -5284,7 +5286,7 @@
       "id": "practice-reading-intro",
       "type": "lab.html.Screen",
       "title": "ET: Practice reading instructions",
-      "content": "<main class=\"oet-instruction\"><div><h2>Now try a practice passage</h2><p>Read naturally for meaning. Use the arrow keys to move between pages, just as you did in the example.</p><p>After the final page, answer a question using <kbd>Y</kbd> for Yes or <kbd>N</kbd> for No.</p><p class=\"oet-practice-continue\">Press Space to continue.</p></div></main>",
+      "content": "<main class=\"oet-instruction\"><div><h2>Now try two practice passages</h2><p>Read naturally for meaning. Use the arrow keys to move between pages, just as you did in the example.</p><p>After the final page of each passage, answer a question using <kbd>Y</kbd> for Yes or <kbd>N</kbd> for No.</p><p class=\"oet-practice-continue\">Press Space to continue.</p></div></main>",
       "files": [],
       "parameters": [
         {
@@ -5307,7 +5309,7 @@
       "id": "practice-reader",
       "type": "lab.html.Screen",
       "title": "OET: Reading passage",
-      "content": "<div data-oet-reader data-oet-word-aois><div data-oet-page-mount></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">On Saturday morning, Maya</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">walked to the park near her</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">house with a small notebook.</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">She sat on a wooden bench</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">and watched the birds beside</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">the pond for a few minutes.</span></div></template>\n<template data-oet-page=\"3\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">Before leaving, she wrote</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">down the names of the birds</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">she had seen.</span></div></template>\n</div>",
+      "content": "<div data-oet-reader data-oet-word-aois><div data-oet-page-mount></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">On Saturday morning, Maya</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">walked to the park near her</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">house with a small notebook.</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">She sat on a wooden bench</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">and watched the birds beside</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">the pond for a few minutes.</span></div></template>\n</div>",
       "files": [],
       "parameters": [],
       "responses": [],
@@ -5353,7 +5355,7 @@
       "id": "practice-feedback",
       "type": "lab.html.Screen",
       "title": "ET: Practice feedback",
-      "content": "<main class=\"oet-instruction\"><div><h2>Practice complete</h2><p>The correct answer was Yes: Maya brought a small notebook to the park.</p><p>You are now ready to begin the 55 study passages. Read at your usual pace, keep your head comfortably steady, and use the same keys.</p><p class=\"oet-practice-continue\">Press Space to continue.</p></div></main>",
+      "content": "<main class=\"oet-instruction\"><div><h2>Practice complete</h2><p>The correct answer was No: Daniel borrowed the book and took it home.</p><p>You are now ready to begin the 55 study passages. Read at your usual pace, keep your head comfortably steady, and use the same keys.</p><p class=\"oet-practice-continue\">Press Space to continue.</p></div></main>",
       "files": [],
       "parameters": [
         {
@@ -5375,7 +5377,7 @@
     "practice-reading": {
       "id": "practice-reading",
       "type": "lab.flow.Sequence",
-      "title": "Practice passage (not Provo)",
+      "title": "Practice passage 1 (not Provo)",
       "children": [
         "practice-fix",
         "practice-reader",
@@ -5400,11 +5402,115 @@
         },
         {
           "name": "page_count",
-          "value": "3",
+          "value": "2",
           "type": "number"
         }
       ],
       "responses": [],
+      "messageHandlers": []
+    },
+    "practice-2-reader": {
+      "id": "practice-2-reader",
+      "type": "lab.html.Screen",
+      "title": "OET: Reading passage",
+      "content": "<div data-oet-reader data-oet-word-aois><div data-oet-page-mount></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">On Sunday afternoon, Daniel</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">went to the library to find</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">a book about the ocean.</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">He borrowed the book and</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">took it home to read before</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">dinner with his family.</span></div></template>\n</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Original non-Provo practice passage, same rendering and navigation as the experimental passages."
+    },
+    "practice-2-fix": {
+      "id": "practice-2-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Practice reading start",
+      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "700"
+    },
+    "practice-2-question": {
+      "id": "practice-2-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Practice comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Did Daniel leave the book at the library?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "no"
+    },
+    "practice-2-reading": {
+      "id": "practice-2-reading",
+      "type": "lab.flow.Sequence",
+      "title": "Practice passage 2 (not Provo)",
+      "children": [
+        "practice-2-fix",
+        "practice-2-reader",
+        "practice-2-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "phase",
+          "value": "practice",
+          "type": "string"
+        },
+        {
+          "name": "source_corpus",
+          "value": "Practice",
+          "type": "string"
+        },
+        {
+          "name": "provo_item_id",
+          "value": "-3",
+          "type": "number"
+        },
+        {
+          "name": "page_count",
+          "value": "2",
+          "type": "number"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "practice-1-feedback": {
+      "id": "practice-1-feedback",
+      "type": "lab.html.Screen",
+      "title": "ET: Practice feedback",
+      "content": "<main class=\"oet-instruction\"><div><h2>First practice passage complete</h2><p>The correct answer was Yes: Maya brought a small notebook to the park.</p><p>Now read the second practice passage at your usual pace.</p><p class=\"oet-practice-continue\">Press Space to continue.</p></div></main>",
+      "files": [],
+      "parameters": [
+        {
+          "name": "phase",
+          "value": "practice",
+          "type": "string"
+        }
+      ],
+      "responses": [
+        {
+          "label": "continue",
+          "event": "keypress",
+          "target": "",
+          "filter": "Space"
+        }
+      ],
       "messageHandlers": []
     }
   },
