@@ -170,14 +170,16 @@ for (const [id,phase,condition,side,x,expected] of pro.components.test.templateP
 }
 assert.deepEqual(Object.values(counts),[6,6,6,6]);
 const reading=loadTemplate('provo-large-print-reading');
-const pages=Object.values(reading.components).filter(c=>c.title==='ET: Read page');
-assert.equal(pages.length,10);
-for(const c of pages) {
-  const lines=c.parameters.find(p=>p.name==='page_text').value.split('\n');
-  assert.ok(lines.length>=2 && lines.length<=3);
+const readers=Object.values(reading.components).filter(c=>c.title==='OET: Reading passage');
+assert.equal(readers.length,3);
+const pageTemplates=readers.flatMap(c=>Array.from(c.content.matchAll(/<template data-oet-page="(\d+)">([\s\S]*?)<\/template>/g),m=>m[2]));
+assert.equal(pageTemplates.length,10);
+for(const page of pageTemplates){
+  const lines=Array.from(page.matchAll(/data-oet-region="line-\d+">([^<]*)<\/span>/g),m=>m[1]);
+  assert.ok(lines.length>=2&&lines.length<=3);
   assert.ok(lines.every(l=>l.length<=31));
-  assert.equal((c.content.match(/data-oet-region="line-/g)??[]).length,lines.length);
 }
+assert.ok(decodeURIComponent(reading.files.files['style.css'].content).includes('top:83.333333%'));
 assert.equal(Object.values(reading.components).filter(c=>c.title==='ET: Comprehension').length,3);
 const scene=loadTemplate('scene-viewing');
 assert.equal(scene.components['scene-block'].children.length,6);
@@ -261,3 +263,35 @@ assert.equal(geometryAdapter.timing.geometryChanges.length,1);
 assert.equal(geometryAdapter.timing.frames.length,0);
 geometryAdapter.stopTiming();
 console.log('Compact round-trip, constants, missing fields, profiles, rounding and geometry checks passed.');
+
+const readingAdapter=new OpenEyeTrackLabAdapter({timingDiagnostics:false});
+const pageRows=[],trials=[],readingHooks={};
+let keyHandler,ended=0,currentLines=[];
+const fakePages=[['First line','Second line'],['Next line','Last line']].map(lines=>({content:{cloneNode:()=>lines}}));
+const mount={replaceChildren:lines=>{currentLines=lines;},querySelectorAll:()=>currentLines.map(textContent=>({textContent})),querySelector:()=>null};
+const reader={querySelectorAll:()=>fakePages,querySelector:()=>mount};
+const readerComponent={
+  options:{title:'OET: Reading passage',el:{querySelector:()=>reader},datastore:{commit:r=>pageRows.push(r)}},
+  parameters:{source_corpus:'Provo',provo_item_id:7},
+  on:(event,handler)=>{(readingHooks[event]??=[]).push(handler);},
+  end:()=>{ended++; for(const h of readingHooks.end??[])h();}
+};
+globalThis.document={querySelector:()=>null,addEventListener:(event,h)=>{keyHandler=h;},removeEventListener:()=>{keyHandler=null;}};
+readingAdapter.runtime={setTrial:id=>trials.push(id),sendMessage(){}};
+readingAdapter.recording=true;
+readingAdapter.attach(readerComponent);
+readingHooks.show[0]();
+const press=(key,repeat=false)=>keyHandler?.({key,repeat,preventDefault(){}});
+press('ArrowLeft');assert.equal(pageRows.length,0);
+press('ArrowRight',true);assert.equal(pageRows.length,0);
+press('ArrowRight');press('ArrowLeft');press('ArrowRight');press('ArrowRight');
+assert.equal(ended,1);
+assert.equal(keyHandler,null);
+assert.deepEqual(pageRows.map(r=>r.page),[1,2,1,2]);
+assert.deepEqual(pageRows.map(r=>r.page_visit),[1,1,2,2]);
+assert.deepEqual(pageRows.map(r=>r.navigation_out),['forward','back','forward','forward']);
+assert.equal(new Set(pageRows.map(r=>r.oet_component_id)).size,4);
+assert.equal(readingAdapter.markers.length,12);
+assert.deepEqual(readingAdapter.markers.filter(m=>m.phase==='show').map(m=>m.id),pageRows.map(r=>r.oet_component_id));
+assert.equal(trials.at(-1),null);
+console.log('Reading navigation, visit IDs, repeated-key protection and page-level data checks passed.');
