@@ -691,7 +691,7 @@ assert.equal(archiveText.join(' ').split(/\s+/).length,2745);
 assert.equal(totalPages,213);
 assert.equal(yesCount,27);
 assert.equal(fullPilot.components['5'].parameters.find(p=>p.name==='breakEveryPassages').value,'11');
-assert.ok(fullPilot.components.root.messageHandlers[0].code.includes('adapter.mjs?v=0.4.16'));
+assert.ok(fullPilot.components.root.messageHandlers[0].code.includes('adapter.mjs?v=0.4.17'));
 const blockOptions={every:11,total:55,points:9,repetitions:1,maxAttempts:2};
 assert.throws(()=>new OpenEyeTrackLabAdapter({readingBreak:{...blockOptions,every:0}}),/Invalid reading break/);
 assert.equal(new OpenEyeTrackLabAdapter().readingBreakConfig,null);
@@ -739,3 +739,77 @@ try{
   stop.onclick();assert.equal(await cancelled,false);assert.equal(partialSaved,true);
 }finally{Object.assign(globalThis,savedBreakGlobals);}
 console.log('Full 55-item archive, page geometry, break scheduling, recalibration and recording preservation mock checks passed.');
+
+
+// Practice and participant ID are opt-in components of the full pilot only.
+assert.deepEqual(fullPilot.components.root.children,['prolific-id','1','5','practice-intro','guided-practice','practice-reading-intro','practice-reading','practice-feedback','reading-block','4']);
+assert.equal(fullPilot.components['guided-practice'].parameters.find(p=>p.name==='phase').value,'practice');
+assert.equal(fullPilot.components['guided-reader'].parameters.find(p=>p.name==='practice_guided').value,'true');
+assert.equal(fullPilot.components['practice-reading'].parameters.find(p=>p.name==='source_corpus').value,'Practice');
+assert.ok(!fullPilot.components['practice-reading'].children.some(x=>x.includes('drift')));
+assert.ok(fullPilot.components['prolific-id'].content.includes('name="prolific_id"'));
+const savedPracticeGlobals={document:globalThis.document,location:globalThis.location};
+try {
+  let practiceKey=null,practiceEnds=0;
+  const guide={textContent:''};
+  const practiceRows=[];
+  const practiceAdapter=new OpenEyeTrackLabAdapter();
+  practiceAdapter.recording=true;
+  practiceAdapter.runtime={setTrial(){},sendMessage(){}};
+  const practiceReader={querySelectorAll:()=>fakePages,querySelector:s=>s==='[data-oet-practice-guide]'?guide:mount,hasAttribute:name=>name==='data-oet-word-aois'};
+  const practiceScreen=mk('OET: Reading passage');
+  practiceScreen.parameters={phase:'practice',practice_guided:true,source_corpus:'Practice',provo_item_id:-1};
+  practiceScreen.options.el={querySelector:()=>practiceReader};
+  practiceScreen.options.datastore={commit:r=>practiceRows.push(r)};
+  practiceScreen.end=async()=>{practiceEnds++;await practiceScreen.emit('end');};
+  globalThis.document={querySelector:()=>null,addEventListener:(event,h)=>{practiceKey=h;},removeEventListener:()=>{practiceKey=null;}};
+  practiceAdapter.attach(practiceScreen);
+  await practiceScreen.emit('show');
+  const key=(k,repeat=false)=>practiceKey?.({key:k,repeat,preventDefault(){}});
+  assert.ok(guide.textContent.includes('Right Arrow'));
+  key('ArrowLeft');key('ArrowRight',true);assert.equal(practiceRows.length,0);
+  key('ArrowRight');assert.ok(guide.textContent.includes('Left Arrow'));
+  key('ArrowRight');assert.equal(practiceRows.length,1);assert.equal(practiceEnds,0);
+  key('ArrowLeft');key('ArrowRight');key('ArrowRight');
+  assert.equal(practiceEnds,1);assert.equal(practiceKey,null);
+  assert.deepEqual(practiceRows.map(r=>r.page),[1,2,1,2]);
+  assert.ok(practiceRows.every(r=>r.phase==='practice'&&r.passage_order===null&&r.practice_order===1));
+  assert.ok(practiceAdapter.markers.every(m=>m.practice===true&&m.title==='ET: Practice page'));
+  assert.equal(practiceAdapter.readingPassageCounter,0);assert.equal(practiceAdapter.driftSlot,0);
+  // Free practice uses normal navigation, and the first experimental page remains order 1.
+  for(const phase of ['practice','experimental']){
+    const p=mk('OET: Reading passage');
+    p.parameters={phase,source_corpus:phase==='practice'?'Practice':'Provo',provo_item_id:phase==='practice'?-2:4};
+    p.options.el={querySelector:()=>reader};
+    p.options.datastore={commit:r=>practiceRows.push(r)};
+    p.end=async()=>{await p.emit('end');};
+    practiceAdapter.attach(p);await p.emit('show');
+    key('ArrowRight');key('ArrowRight');
+  }
+  assert.equal(practiceAdapter.readingPassageCounter,1);
+  assert.equal(practiceAdapter.practicePassageCounter,2);
+  assert.equal(practiceRows.at(-1).passage_order,1);
+  assert.equal(practiceRows.at(-1).phase,'experimental');
+  assert.equal(practiceAdapter.driftSlot,0);
+  // ID form: no automatic advance, reject empty/whitespace IDs, save confirmed ID once.
+  for(const supplied of ['abc123','']){
+    globalThis.location={search:supplied?'?PROLIFIC_PID='+supplied:''};
+    const idAdapter=new OpenEyeTrackLabAdapter();
+    const input={value:'',focus(){}},status={textContent:''},button={disabled:false};
+    let submit=null,idEnds=0;
+    const form={querySelector:s=>s.startsWith('input')?input:s.startsWith('button')?button:status,addEventListener:(e,h)=>{submit=h;},removeEventListener:()=>{submit=null;}};
+    const screen=mk('OET: Prolific ID');screen.options.el={querySelector:()=>form};
+    screen.end=async()=>{idEnds++;await screen.emit('end');};
+    idAdapter.attach(screen);await screen.emit('show');
+    assert.equal(input.value,supplied);assert.equal(idEnds,0);
+    input.value=' ';submit({preventDefault(){}});assert.equal(idEnds,0);
+    input.value='two words';submit({preventDefault(){}});assert.equal(idEnds,0);
+    input.value=supplied||'manual123';const submitOnce=submit;
+    submitOnce({preventDefault(){}});submitOnce({preventDefault(){}});
+    assert.equal(idEnds,1);assert.equal(submit,null);
+    assert.equal(idAdapter.prolificId,input.value);assert.equal(screen.data.prolific_id,input.value);
+    assert.equal(screen.data.prolific_id_source,supplied?'url_confirmed':'manual');
+    assert.equal(screen.data.oet_session_id,idAdapter.sessionId);
+  }
+}finally{Object.assign(globalThis,savedPracticeGlobals);}
+console.log('Guided navigation, separate practice numbering, and confirmed Prolific ID checks passed.');
