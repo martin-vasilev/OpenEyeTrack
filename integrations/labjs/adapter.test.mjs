@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {OpenEyeTrackLabAdapter,readingLineBands,readingTokens,readingWordCount,collectReadingWords,prepareSampleExport,decodeSampleChunk,evaluateCalibration,decideCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
+import {OpenEyeTrackLabAdapter,enterStudyFullscreen,readingLineBands,readingTokens,readingWordCount,collectReadingWords,prepareSampleExport,decodeSampleChunk,evaluateCalibration,decideCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
 
 const study = JSON.parse(readFileSync(new URL('./openeyetrack-example.study.json',import.meta.url),'utf8'));
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
@@ -171,17 +171,17 @@ for (const [id,phase,condition,side,x,expected] of pro.components.test.templateP
 assert.deepEqual(Object.values(counts),[6,6,6,6]);
 const reading=loadTemplate('provo-large-print-reading');
 const readers=Object.values(reading.components).filter(c=>c.title==='OET: Reading passage');
-assert.equal(readers.length,3);
+assert.equal(readers.length,10);
 assert.ok(readers.every(c=>c.content.includes('data-oet-reader data-oet-word-aois')));
 const pageTemplates=readers.flatMap(c=>Array.from(c.content.matchAll(/<template data-oet-page="(\d+)">([\s\S]*?)<\/template>/g),m=>m[2]));
-assert.equal(pageTemplates.length,10);
+assert.equal(pageTemplates.length,37);
 for(const page of pageTemplates){
   const lines=Array.from(page.matchAll(/data-oet-region="line-\d+">([^<]*)<\/span>/g),m=>m[1]);
   assert.ok(lines.length>=2&&lines.length<=3);
   assert.ok(lines.every(l=>l.length<=31));
 }
 assert.ok(decodeURIComponent(reading.files.files['style.css'].content).includes('top:83.333333%'));
-assert.equal(Object.values(reading.components).filter(c=>c.title==='ET: Comprehension').length,3);
+assert.equal(Object.values(reading.components).filter(c=>c.title==='ET: Comprehension').length,10);
 const scene=loadTemplate('scene-viewing');
 assert.equal(scene.components['scene-block'].children.length,6);
 for(const id of scene.components['scene-block'].children) {
@@ -312,6 +312,7 @@ press('ArrowRight');press('ArrowLeft');press('ArrowRight');press('ArrowRight');
 assert.equal(ended,1);
 assert.equal(keyHandler,null);
 assert.deepEqual(pageRows.map(r=>r.page),[1,2,1,2]);
+assert.deepEqual(pageRows.map(r=>r.passage_order),[1,1,1,1]);
 assert.deepEqual(pageRows.map(r=>r.page_visit),[1,1,2,2]);
 assert.deepEqual(pageRows.map(r=>r.navigation_out),['forward','back','forward','forward']);
 assert.equal(new Set(pageRows.map(r=>r.oet_component_id)).size,4);
@@ -356,3 +357,41 @@ await assert.rejects(()=>fontInit.call(failedRoot,MockAdapter,{fonts:{load:async
 assert.ok(alerted);
 assert.equal(failedRoot.oet,undefined);
 console.log('Reading font preload and failure guard passed.');
+
+const block=reading.components['reading-block'];
+assert.deepEqual(reading.components.root.children,['1','5','reading-block','4']);
+assert.equal(block.shuffle,true);
+assert.deepEqual(block.children,['p4','p5','p6','p7','p10','p20','p22','p37','p44','p50']);
+let totalReadingWords=0;
+const answers=[];
+for(const id of block.children) {
+  const passage=reading.components[id];
+  assert.deepEqual(passage.children,[id+'-page1-fix',id+'-reader',id+'-question']);
+  assert.ok(!passage.shuffle);
+  const reader=reading.components[id+'-reader'];
+  const pages=Array.from(reader.content.matchAll(/<template data-oet-page="(\d+)">([\s\S]*?)<\/template>/g));
+  assert.equal(pages.length,Number(passage.parameters.find(p=>p.name==='page_count').value));
+  assert.deepEqual(pages.map(m=>Number(m[1])),Array.from({length:pages.length},(_,i)=>i+1));
+  for(const [,num,html] of pages){
+    const lines=Array.from(html.matchAll(/data-oet-region="line-\d+">([^<]*)<\/span>/g),m=>m[1]);
+    assert.ok(html.includes('oet-lines-'+lines.length));
+    totalReadingWords+=lines.reduce((sum,l)=>sum+l.trim().split(/\s+/).length,0);
+  }
+  answers.push(reading.components[id+'-question'].correctResponse);
+}
+assert.equal(totalReadingWords,520);
+assert.equal(answers.filter(a=>a==='yes').length,5);
+assert.equal(answers.filter(a=>a==='no').length,5);
+assert.equal(loadedRoot.oet.options.requireFullscreen,true);
+assert.equal(new OpenEyeTrackLabAdapter().options.requireFullscreen,false);
+const fsDoc={fullscreenEnabled:true,fullscreenElement:null,documentElement:{}};
+let fullscreenRequests=0;
+fsDoc.documentElement.requestFullscreen=async()=>{fullscreenRequests++;fsDoc.fullscreenElement=fsDoc.documentElement;};
+assert.equal(await enterStudyFullscreen(fsDoc),true);
+assert.equal(await enterStudyFullscreen(fsDoc),false);
+assert.equal(fullscreenRequests,1);
+await assert.rejects(()=>enterStudyFullscreen({fullscreenEnabled:false,fullscreenElement:null,documentElement:{}}),/Fullscreen is unavailable/);
+await assert.rejects(()=>enterStudyFullscreen({fullscreenEnabled:true,fullscreenElement:null,documentElement:{requestFullscreen:async()=>{throw Error('Denied');}}}),/Denied/);
+await assert.rejects(()=>enterStudyFullscreen({fullscreenEnabled:true,fullscreenElement:null,documentElement:{requestFullscreen:async()=>{}}}),/Fullscreen was not entered/);
+assert.ok(pageShows.every(m=>m.reading.passage_order===1));
+console.log('Ten-passage reading study, passage-level randomisation, balanced responses and fullscreen checks passed.');
