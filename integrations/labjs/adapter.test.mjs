@@ -655,3 +655,87 @@ for(const s of [study,reading,pro,scene]){
   assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('calibration.calibrationTargetProgress'));
 }
 console.log('Optional static target progress setting and safe default passed.');
+
+
+const fullPilot=JSON.parse(readFileSync(new URL('./templates/provo-full-reading-pilot.study.json',import.meta.url),'utf8'));
+const fullBlock=fullPilot.components['reading-block'];
+assert.equal(fullBlock.shuffle,true);
+assert.deepEqual(fullBlock.children,Array.from({length:55},(_,i)=>'p'+(i+1)));
+for(const comp of Object.values(fullPilot.components)){
+  for(const id of comp.children??[])assert.ok(fullPilot.components[id]);
+  for(const h of comp.messageHandlers??[])new AsyncFunction(h.code);
+}
+const decodeText=t=>t.replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&#39;|&apos;/g,"'").replace(/&quot;/g,'"');
+let totalPages=0,yesCount=0;
+const archiveText=[];
+for(let n=1;n<=55;n++){
+  const item=fullPilot.components['p'+n];
+  assert.deepEqual(item.children,['-drift','-page1-fix','-reader','-question'].map(s=>'p'+n+s));
+  const reader=fullPilot.components['p'+n+'-reader'];
+  const pages=[...reader.content.matchAll(/<template data-oet-page="(\d+)">([\s\S]*?)<\/template>/g)];
+  assert.equal(pages.length,Number(item.parameters.find(p=>p.name==='page_count').value));
+  const text=[];
+  for(const [_,index,html] of pages){
+    const lines=[...html.matchAll(/<span class="oet-reading-line"[^>]*>(.*?)<\/span>/g)].map(m=>decodeText(m[1]));
+    assert.ok(lines.length===2||lines.length===3);
+    assert.ok(lines.every(l=>l.length<=31));
+    text.push(...lines);
+  }
+  archiveText.push(text.join(' '));totalPages+=pages.length;
+  if(fullPilot.components['p'+n+'-question'].correctResponse==='yes')yesCount++;
+}
+let archiveHash=2166136261;
+for(const ch of archiveText.join('\n'))archiveHash=Math.imul(archiveHash^ch.charCodeAt(0),16777619)>>>0;
+assert.equal(archiveHash,0x5a6769e8);
+assert.equal(archiveText.join(' ').split(/\s+/).length,2745);
+assert.equal(totalPages,213);
+assert.equal(yesCount,27);
+assert.equal(fullPilot.components['5'].parameters.find(p=>p.name==='breakEveryPassages').value,'11');
+assert.ok(fullPilot.components.root.messageHandlers[0].code.includes('adapter.mjs?v=0.4.16'));
+const blockOptions={every:11,total:55,points:9,repetitions:1,maxAttempts:2};
+assert.throws(()=>new OpenEyeTrackLabAdapter({readingBreak:{...blockOptions,every:0}}),/Invalid reading break/);
+assert.equal(new OpenEyeTrackLabAdapter().readingBreakConfig,null);
+
+const savedBreakGlobals={document:globalThis.document,window:globalThis.window};
+try{
+  let overlay=null;
+  const el=(tag)=>({tag,style:{},children:[],textContent:'',disabled:false,append(...xs){this.children.push(...xs);if(tag==='body')overlay=xs[0];},remove(){},setAttribute(){}});
+  globalThis.document={body:el('body'),createElement:el,querySelector:()=>null,hidden:false,fullscreenElement:null,addEventListener(){},removeEventListener(){}};
+  globalThis.window={addEventListener(){},removeEventListener(){}};
+  const pilot=new OpenEyeTrackLabAdapter({readingBreak:blockOptions,calibrationQualityGate:true});
+  pilot.recording=true;
+  let resets=0,stops=0,recalCount=0,trial=null;
+  const beforeSamples=[{timestamp:1,trial:'earlier-reading'}];
+  const rows=[];
+  pilot.runtime={
+    setTrial:id=>{trial=id;},sendMessage(){},
+    getCalibrationConfig:()=>({points:13,repetitions:5,target:{shape:'bullseye'},adaptiveTargets:true}),
+    runSetupProcedure:async({config})=>{
+      assert.equal(pilot.inReadingBreak,true);
+      assert.equal(config.points,9);assert.equal(config.repetitions,1);assert.equal(config.adaptiveTargets,false);
+      recalCount++;
+      return {calibration:{id:'new-'+recalCount},validation:{meanPx:50,precisionRmsS2SPx:8,dataLoss:0,points:9,pointResults:Array.from({length:9},()=>({accuracyPx:50,samplesExpected:21,samplesValid:21}))}};
+    },
+    hasCalibration:()=>true,startRecording(){resets++;},setRecordingState(){resets++;},stopRecording(){stops++;},getRecordingData:()=>beforeSamples
+  };
+  const component=mk('OET: Drift check');component.options.datastore={commit:r=>rows.push(r)};
+  for(const slot of [1,11,13,22,24,55])assert.equal(await pilot.readingBreak(component,{slot}),true);
+  for(const slot of [12,23,34,45]){
+    const task=pilot.readingBreak(component,{slot,provo_item_id:99});
+    const button=overlay.children[0].children.find(x=>x.tag==='button');
+    await button.onclick();assert.equal(await task,true);
+    assert.equal(trial,null);assert.equal(pilot.recording,true);
+  }
+  assert.equal(recalCount,4);assert.equal(resets,0);assert.equal(stops,0);
+  assert.equal(pilot.runtime.getRecordingData()[0].trial,'earlier-reading');
+  assert.deepEqual(pilot.readingBreakEvents.map(e=>e.completedPassages),[11,22,33,44]);
+  assert.equal(rows.filter(r=>r.accepted).length,4);
+  assert.equal(pilot.markers.filter(m=>m.title==='ET: Break recalibration'&&m.phase==='show').length,4);
+  // Cancellation must not advance and must finalise earlier data.
+  let partialSaved=false;
+  pilot.finish=async store=>{partialSaved=true;assert.ok(store);assert.ok(pilot.incompleteReason);pilot.recording=false;};
+  const cancelled=pilot.readingBreak(component,{slot:12});
+  const stop=overlay.children[0].children.filter(x=>x.tag==='button')[1];
+  stop.onclick();assert.equal(await cancelled,false);assert.equal(partialSaved,true);
+}finally{Object.assign(globalThis,savedBreakGlobals);}
+console.log('Full 55-item archive, page geometry, break scheduling, recalibration and recording preservation mock checks passed.');
