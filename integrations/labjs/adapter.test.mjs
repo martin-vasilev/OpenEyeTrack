@@ -590,3 +590,38 @@ for(const s of [reading,pro,scene]){
   assert.ok(s.components.root.messageHandlers[0].code.includes('calibration.headRealignmentGuide'));
 }
 console.log('Simplified head guide geometry, styles, hints and template options passed.');
+
+const savedPrepGlobals={document:globalThis.document,window:globalThis.window};
+try{
+  const prepCalls=[];
+  let mounted=null,setupButton=null;
+  const prepNode=(tag)=>({tag,style:{},children:[],textContent:'',innerHTML:'',disabled:false,
+    append(...xs){this.children.push(...xs);if(tag==='body')mounted=xs[0];},
+    remove(){},setAttribute(){},
+    insertAdjacentElement(_,el){this.adjacent=el;}});
+  globalThis.document={body:prepNode('body'),createElement:tag=>prepNode(tag),fullscreenElement:null};
+  globalThis.window={addEventListener(){},removeEventListener(){}};
+  const prepAdapter=new OpenEyeTrackLabAdapter({calibrationQualityGate:false});
+  prepAdapter.loadSdk=async()=>{prepCalls.push('load');return {calibrationPreparationMarkup:()=>'<section>six tips</section>'};};
+  prepAdapter.initialize=async()=>{prepCalls.push('initialize');prepAdapter.sdk={defaultCalibrationConfig:()=>({})};prepAdapter.runtime={
+    setConnectionState:async()=>{prepCalls.push('camera');return {};},
+    runSetupProcedure:async()=>{prepCalls.push('calibrate');return {calibration:{},validation:{meanPx:10,pointResults:[{accuracyPx:10,samplesValid:20}]}};},
+    hasCalibration:()=>true,getValidationMetrics:()=>({})};};
+  const pending=prepAdapter.setup();
+  await Promise.resolve();await Promise.resolve();
+  const panel=mounted.children[0];
+  setupButton=panel.children.find(x=>x.tag==='button');
+  assert.ok(panel.children.some(x=>x.innerHTML.includes('six tips')));
+  assert.deepEqual(prepCalls,['load']);
+  assert.equal(setupButton.disabled,false);
+  globalThis.document.addEventListener=()=>{};globalThis.document.removeEventListener=()=>{};
+  await setupButton.onclick();await pending;
+  assert.deepEqual(prepCalls,['load','initialize','camera','calibrate']);
+  assert.equal(prepAdapter.setupAccepted,true);
+  const unavailable=new OpenEyeTrackLabAdapter();
+  unavailable.loadSdk=async()=>({});
+  await assert.rejects(()=>unavailable.setup(),/Preparation guide unavailable/);
+  assert.equal(unavailable.runtime,undefined);
+}finally{Object.assign(globalThis,savedPrepGlobals);}
+for(const s of [study,reading,pro,scene])assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('adapter.mjs?v=0.4.9'));
+console.log('Pre-camera guide loading, camera consent ordering and missing SDK guard passed.');
