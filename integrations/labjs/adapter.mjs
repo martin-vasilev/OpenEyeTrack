@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.4.3 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.4.4 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.4.3';
+export const ADAPTER_VERSION = '0.4.4';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -189,6 +189,16 @@ export function collectReadingWords(scope,{itemId,page,passageOffset=0}) {
   }
   return words;
 }
+// Must be called synchronously from a participant gesture (before any network await).
+export async function enterStudyFullscreen(doc) {
+  if (doc.fullscreenElement===doc.documentElement) return false;
+  if (doc.fullscreenEnabled===false || !doc.documentElement?.requestFullscreen) {
+    throw new Error('Fullscreen is unavailable. Open the study in its own browser tab.');
+  }
+  await doc.documentElement.requestFullscreen();
+  if (doc.fullscreenElement!==doc.documentElement) throw new Error('Fullscreen was not entered');
+  return true;
+}
 function node(tag, text) {
   const el = document.createElement(tag);
   if (text) el.textContent = text;
@@ -196,8 +206,9 @@ function node(tag, text) {
 }
 export class OpenEyeTrackLabAdapter {
   constructor(options = {}) {
-    this.options = {sdkBase: DEFAULT_BASE, preset:'full', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, calibrationQualityGate:true, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'progressive', customCalibration:undefined, recordingProfile:'standard', compactData:true, gazeDecimalPlaces:-1, timingDiagnostics:options.recordingProfile==='diagnostic', ...options};
+    this.options = {sdkBase: DEFAULT_BASE, preset:'full', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, requireFullscreen:false, calibrationQualityGate:true, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'progressive', customCalibration:undefined, recordingProfile:'standard', compactData:true, gazeDecimalPlaces:-1, timingDiagnostics:options.recordingProfile==='diagnostic', ...options};
     prepareSampleExport([],this.options);
+    if (typeof this.options.requireFullscreen!=='boolean') throw new Error('requireFullscreen must be Boolean');
     if (typeof this.options.timingDiagnostics!=='boolean') throw new Error('timingDiagnostics must be Boolean');
     if (typeof this.options.calibrationQualityGate !== 'boolean') throw new Error('calibrationQualityGate must be true or false');
     if (!Number.isInteger(this.options.chunkSize) || this.options.chunkSize < 1) throw new Error('Invalid chunkSize');
@@ -213,6 +224,8 @@ export class OpenEyeTrackLabAdapter {
     this.sessionId = crypto.randomUUID();
     this.markers = [];
     this.counter = 0;
+    this.readingPassageCounter = 0;
+    this.enteredFullscreen = false;
     this.recording = false;
     this.attached = new WeakSet();
     this.readingDisposers = new Set();
@@ -250,7 +263,8 @@ export class OpenEyeTrackLabAdapter {
     panel.style.cssText = 'max-width:580px;font:18px system-ui;text-align:center;';
     const title = node('h2','Webcam eye-tracking setup');
     const text = node('p','This example estimates gaze locally from your webcam. Click to allow camera access and follow the calibration targets. No video is saved by this adapter.');
-    const button = node('button','Start camera and calibration');
+    const button = node('button',this.options.requireFullscreen?'Enter fullscreen and start calibration':'Start camera and calibration');
+    if(this.options.requireFullscreen) text.textContent += ' The study requires fullscreen before calibration. Keep fullscreen enabled until the experiment ends.';
     const status = node('p');
     status.setAttribute('role','status');
     panel.append(title,text,button,status); overlay.append(panel); document.body.append(overlay);
@@ -273,6 +287,10 @@ export class OpenEyeTrackLabAdapter {
         let result = null, verdict, config, before, after, changed=false;
         const onResize = () => { changed = true; };
         try {
+          if(this.options.requireFullscreen) {
+            // Request while the click still provides transient user activation.
+            this.enteredFullscreen = await enterStudyFullscreen(document) || this.enteredFullscreen;
+          }
           status.textContent = 'Loading eye tracker…';
           await this.initialize();
           this.camera = await this.runtime.setConnectionState(true,{frameRate:60});
@@ -280,6 +298,7 @@ export class OpenEyeTrackLabAdapter {
           config = this.sdk.defaultCalibrationConfig();
           Object.assign(config,{points,repetitions});
           before = geometry();
+          if(this.options.requireFullscreen && document.fullscreenElement!==document.documentElement) throw new Error('Fullscreen was exited before calibration');
           window.addEventListener('resize',onResize);
           document.addEventListener('fullscreenchange',onResize);
           try {
@@ -291,6 +310,10 @@ export class OpenEyeTrackLabAdapter {
           after = geometry();
           changed ||= JSON.stringify(before)!==JSON.stringify(after);
           verdict = decideCalibration(result,config,this.options,changed,this.runtime.hasCalibration());
+          if(this.options.requireFullscreen && document.fullscreenElement!==document.documentElement) {
+            verdict.accepted=false;
+            verdict.blockingIssues.push('Fullscreen is required');
+          }
         } catch (error) {
           verdict = {passed:false,accepted:false,qualityGateEnabled:this.options.calibrationQualityGate,qualityGateBypassed:false,issues:[String(error)],blockingIssues:[String(error)]};
           after = geometry();
@@ -354,6 +377,7 @@ export class OpenEyeTrackLabAdapter {
     }
   }
   start() {
+    if(this.options.requireFullscreen && document.fullscreenElement!==document.documentElement) throw new Error('Fullscreen was exited after calibration');
     if (!this.setupAccepted || !this.runtime?.hasCalibration()) throw new Error('Complete acceptable calibration before recording');
     if (JSON.stringify(this.acceptedGeometry)!==JSON.stringify(geometry())) throw new Error('Viewport changed after validation');
     this.runtime.clearMessages();
@@ -380,7 +404,7 @@ export class OpenEyeTrackLabAdapter {
         return {id:el.getAttribute('data-oet-region'),left:r.left,top:r.top,width:r.width,height:r.height};
       });
       if (readingContext) {
-        marker.reading = {passage_id:readingContext.itemId,page:readingContext.page,page_visit:readingContext.visit};
+        marker.reading = {passage_id:readingContext.itemId,page:readingContext.page,page_visit:readingContext.visit,passage_order:readingContext.passageOrder};
         marker.wordAoiSchema = 1;
         marker.lineAssignmentSchema = 1;
         marker.lineAssignmentRegions = readingLineBands(marker.regions??[],innerWidth,innerHeight);
@@ -408,6 +432,7 @@ export class OpenEyeTrackLabAdapter {
         cumulativeWords+=readingWordCount(page.content);
         return offset;
       }):[];
+      const passageOrder=++this.readingPassageCounter;
       const visits = new Map();
       let index = 0, active = null, sequence = 0, finished = false;
       const virtual = {options:{title:'ET: Read page',el:mount}};
@@ -422,7 +447,7 @@ export class OpenEyeTrackLabAdapter {
         mount.replaceChildren(page.content.cloneNode(true));
         // DOM insertion timestamp, not a physical screen-onset measurement.
         this.marker(virtual,id,'show',null,wordAois?{
-          itemId:component.parameters.provo_item_id,page:index+1,visit:count,
+          itemId:component.parameters.provo_item_id,page:index+1,visit:count,passageOrder,
           passageOffset:passageOffsets[index]
         }:null);
         const lines = Array.from(mount.querySelectorAll('.oet-reading-line')).map(x=>x.textContent);
@@ -439,7 +464,7 @@ export class OpenEyeTrackLabAdapter {
           oet_component_id:active.id,oet_session_id:this.sessionId,
           source_corpus:component.parameters.source_corpus,
           provo_item_id:component.parameters.provo_item_id,
-          page_count:pages.length,page:active.page,page_visit:active.visit,
+          passage_order:passageOrder,page_count:pages.length,page:active.page,page_visit:active.visit,
           page_visit_order:active.visit_order,navigation_in:active.navigation_in,
           navigation_out:direction,line_count:active.lines.length,
           page_text:active.lines.join('\n'),duration:end-active.start,
@@ -554,7 +579,7 @@ export class OpenEyeTrackLabAdapter {
       const samples = this.runtime.getRecordingData();
       const messages = this.runtime.getMessages();
       const sampleExport=prepareSampleExport(samples,this.options);
-      const metadata = {adapterVersion:ADAPTER_VERSION,sampleSchema:sampleExport.schema,recordingSettings:{recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
+      const metadata = {adapterVersion:ADAPTER_VERSION,fullscreenRequired:this.options.requireFullscreen,fullscreenEnteredByStudy:this.enteredFullscreen,sampleSchema:sampleExport.schema,recordingSettings:{recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
       this.result = {metadata,samples,messages,markers:this.markers};
       // Commit before root completion, so native lab.js transmit / JATOS
       // export sees gaze records in the same data array as behavioural rows.
@@ -572,7 +597,12 @@ export class OpenEyeTrackLabAdapter {
       commit('summary',0,{sampleCount:samples.length,messageCount:messages.length,markerCount:this.markers.length,componentCount:this.counter,complete:samples.length>0});
       if (!samples.length) console.error('OpenEyeTrack recorded no gaze samples');
       return this.result;
-    } finally { this.close(); }
+    } finally {
+      this.close();
+      if(this.enteredFullscreen && document.fullscreenElement===document.documentElement && document.exitFullscreen) {
+        try { await document.exitFullscreen(); } catch (error) { console.warn('Could not exit study fullscreen',error); }
+      }
+    }
   }
   getRecordingData() { return this.result?.samples ?? []; }
   sendMessage(text) { if (this.recording) this.runtime.sendMessage(String(text)); }
