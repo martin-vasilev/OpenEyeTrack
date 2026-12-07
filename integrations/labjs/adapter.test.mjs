@@ -141,7 +141,7 @@ for (const name of ['pro-anti-saccade','provo-large-print-reading','scene-viewin
   }
   visit('root');
   assert.equal(seen.size,Object.keys(s.components).length);
-  assert.equal(s.components['5'].parameters.length,35);
+  assert.equal(s.components['5'].parameters.length,36);
   for(const [key,value,type] of [['recordingProfile','standard','string'],['compactData','true','boolean'],['timingDiagnostics','false','boolean'],['gazeDecimalPlaces','-1','number']]) {
     const p=s.components['5'].parameters.find(p=>p.name===key);
     assert.deepEqual([p?.value,p?.type],[value,type]);
@@ -644,5 +644,14 @@ try{
   empty.loadSdk=async()=>({calibrationPreparationMarkup:()=>''});
   await assert.rejects(()=>empty.preloadPreparation(),/Preparation guide is empty/);
 }finally{Object.assign(globalThis,savedPrepGlobals);}
-for(const s of [study,reading,pro,scene])assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('adapter.mjs?v=0.4.13'));
+for(const s of [study,reading,pro,scene])assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('adapter.mjs?v=0.4.14'));
 console.log('Early shared preparation preload, atomic guide mounting, camera consent ordering and retry guards passed.');
+
+assert.equal(new OpenEyeTrackLabAdapter().options.calibrationTargetProgress,'none');
+assert.equal(new OpenEyeTrackLabAdapter({calibrationTargetProgress:'shade'}).options.calibrationTargetProgress,'shade');
+assert.throws(()=>new OpenEyeTrackLabAdapter({calibrationTargetProgress:'animated'}),/Invalid calibrationTargetProgress/);
+for(const s of [study,reading,pro,scene]){
+  assert.equal(s.components['5'].parameters.find(p=>p.name==='calibrationTargetProgress').value,'none');
+  assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('calibration.calibrationTargetProgress'));
+}
+console.log('Optional static target progress setting and safe default passed.');
