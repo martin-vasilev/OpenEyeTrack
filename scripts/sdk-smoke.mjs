@@ -3,6 +3,8 @@ import {
   OpenEyeTrackRuntime,
   createOpenEyeTrack,
   defaultCalibrationConfig,
+  targetProgressFill,
+  formatDotDuration,
   calibrationPreparationMarkup,
   evaluateNeutralHeadPosition,
   evaluatePoseAlignment,
@@ -96,3 +98,8 @@ if (!prepMarkup.includes("If needed, keep them on") || !prepMarkup.includes("unt
 console.log("SDK calibration preparation guide passed.");
 
 if (!prepMarkup.includes('viewBox="0 0 200 140"') || !prepMarkup.includes('x="100" y="127"') || !prepMarkup.includes("Wait until it moves")) throw new Error("Approved preparation illustrations missing.");
+
+if (targetProgressFill(0,13)!=="rgb(255, 255, 255)" || targetProgressFill(12,13)!=="rgb(222, 243, 239)") throw new Error("Unexpected target progress tint");
+if (targetProgressFill(6,13)!=="rgb(239, 249, 247)") throw new Error("Unexpected midpoint tint");
+if (formatDotDuration(83200)!=="1 min 25 sec" || formatDotDuration(20800)!=="25 sec") throw new Error("Unexpected dot viewing estimate");
+console.log("Calibration presentation progress and time formatting passed.");
