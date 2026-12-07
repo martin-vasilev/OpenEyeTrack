@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.4.9 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.4.10 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.4.9';
+export const ADAPTER_VERSION = '0.4.10';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -462,7 +462,9 @@ export class OpenEyeTrackLabAdapter {
     panel.style.cssText = 'width:min(900px,100%);max-height:calc(100vh - 24px);overflow:auto;box-sizing:border-box;padding:18px 22px;background:white;border:1px solid #dbe3e8;border-radius:16px;font:15px/1.4 system-ui;text-align:center;';
     const title = node('h2','Prepare for eye tracking');
     title.style.cssText='margin:0 0 6px;font:700 25px/1.2 system-ui;';
-    const text = node('p','Follow these six tips for accurate eye tracking. Your webcam is used locally; no video is saved by this adapter.');
+    const text = node('p','Follow these six tips for accurate eye tracking.');
+    const privacy = node('p','Your browser processes webcam images locally to estimate where you are looking. OpenEyeTrack never saves or transmits any images or video of you. When study data are submitted to a server, only derived eye-tracking measurements (such as gaze coordinates, timing and tracking quality), study responses and session information are sent — never webcam images or video.');
+    privacy.style.cssText='margin:0 0 10px;padding:10px 12px;border:1px solid #dbe3e8;border-radius:8px;background:#f1f6f7;font:14px/1.4 system-ui;text-align:left;';
     text.style.cssText='margin:0 0 10px;font:15px/1.35 system-ui;';
     const guide=node('div');
     const button = node('button',this.options.requireFullscreen?'Enter fullscreen and start calibration':'Start camera and calibration');
@@ -470,7 +472,7 @@ export class OpenEyeTrackLabAdapter {
     button.style.cssText='padding:11px 17px;background:#172033;color:white;border:0;border-radius:9px;font:700 15px system-ui;cursor:pointer;';
     const status = node('p');
     status.setAttribute('role','status');
-    panel.append(title,text,guide,button,status); overlay.append(panel); document.body.append(overlay);
+    panel.append(title,text,privacy,guide,button,status); overlay.append(panel); document.body.append(overlay);
     // Only load the module; no runtime or camera is started before the click.
     button.disabled=true;status.textContent='Loading preparation guide…';
     try {
