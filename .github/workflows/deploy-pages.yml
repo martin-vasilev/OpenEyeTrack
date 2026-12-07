@@ -101,6 +101,10 @@ jobs:
           mkdir -p site/integrations/labjs/templates
           cp dev-src/integrations/labjs/templates/*.study.json site/integrations/labjs/templates/
           cp dev-src/integrations/labjs/templates/index.html site/integrations/labjs/templates/
+          mkdir -p site/integrations/labjs/templates/fonts
+          curl --fail --location --retry 3 'https://raw.githubusercontent.com/fontsource/font-files/8d43b4d24a9be5cb5e958cb21cc0345df7bb542f/fonts/google/cascadia-mono/files/cascadia-mono-latin-400-normal.woff2' -o site/integrations/labjs/templates/fonts/cascadia-mono-latin-400-normal.woff2
+          curl --fail --location --retry 3 'https://raw.githubusercontent.com/fontsource/font-files/8d43b4d24a9be5cb5e958cb21cc0345df7bb542f/fonts/google/cascadia-mono/LICENSE' -o site/integrations/labjs/templates/fonts/OFL.txt
+          node dev-src/integrations/labjs/templates/embed-reading-font.mjs site/integrations/labjs/templates
           test -s site/integrations/labjs/templates/pro-anti-saccade.study.json
           test -s site/integrations/labjs/templates/provo-large-print-reading.study.json
           test -s site/integrations/labjs/templates/scene-viewing.study.json
