@@ -71,3 +71,7 @@ export { summarizeRecordingBenchmark } from "./Benchmark";
 export type { OpenEyeTrackRecordingBenchmark } from "./Benchmark";
 
 export { calibrationPreparationMarkup } from "./CalibrationPreparation";
+
+export { targetProgressFill } from "../calibration/CalibrationController";
+export type { TargetProgressMode } from "../calibration/CalibrationController";
+export { formatDotDuration } from "./DefaultSetupUI";
