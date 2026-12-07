@@ -108,13 +108,58 @@
           "name": "gazeDecimalPlaces",
           "value": "-1",
           "type": "number"
+        },
+        {
+          "name": "driftCheckEnabled",
+          "value": "false",
+          "type": "boolean"
+        },
+        {
+          "name": "driftCheckLayout",
+          "value": "spatial5",
+          "type": "string"
+        },
+        {
+          "name": "driftCheckEvery",
+          "value": "2",
+          "type": "number"
+        },
+        {
+          "name": "driftSettleMs",
+          "value": "700",
+          "type": "number"
+        },
+        {
+          "name": "driftSampleMs",
+          "value": "1000",
+          "type": "number"
+        },
+        {
+          "name": "driftMaxErrorPx",
+          "value": "100",
+          "type": "number"
+        },
+        {
+          "name": "driftMaxPrecisionPx",
+          "value": "25",
+          "type": "number"
+        },
+        {
+          "name": "driftMinValidFraction",
+          "value": "0.8",
+          "type": "number"
+        },
+        {
+          "name": "driftMinValidSamples",
+          "value": "10",
+          "type": "number"
         }
       ],
       "responses": [],
       "messageHandlers": [],
       "content": "<main class=\"content-vertical-center content-horizontal-center\"><p>Preparing webcam calibration…</p></main>",
       "_tab": "Parameters",
-      "notes": "OpenEyeTrack calibration settings (researcher only)\nChoose calibrationPreset: quick (9 × 2), medium (13 × 3), full (13 × 5), or custom.\nIn custom mode choose calibrationPoints: 5, 9, 13, 15 or 25; calibrationRuns: 1–5.\ncalibrationRetry: progressive, same, quick, medium, full, or custom.\nKeep the point and run parameters numerical. The quality gate still applies.\nQuality gate (numerical settings): maxValidationPx = mean error; maxPointErrorPx = worst target; maxPrecisionPx = RMS sample-to-sample precision (all CSS px). maxDataLoss is a fraction (0.2 = 20%); maxAttempts is the total number of attempts. All criteria must pass. For coarse demo tasks, consider 150 px mean and 300 px maximum target error.\ncalibrationQualityGate (Boolean): true enforces the thresholds; false records validation results but does not block on quality thresholds. Successful model fitting, usable validation and stable viewport remain required. The chosen setting and any bypass are saved in metadata.\nRecording: standard (gaze and quality), extended (+ pupil/head/eye features), diagnostic (+ SDK pipeline fields). compactData true stores compact tables; timingDiagnostics true enables browser frame/long-task probes independently. gazeDecimalPlaces -1 preserves full precision; 0–10 rounds gaze coordinates only. All profiles retain markers, AOIs, geometry changes and calibration metadata."
+      "notes": "OpenEyeTrack calibration settings (researcher only)\nChoose calibrationPreset: quick (9 × 2), medium (13 × 3), full (13 × 5), or custom.\nIn custom mode choose calibrationPoints: 5, 9, 13, 15 or 25; calibrationRuns: 1–5.\ncalibrationRetry: progressive, same, quick, medium, full, or custom.\nKeep the point and run parameters numerical. The quality gate still applies.\nQuality gate (numerical settings): maxValidationPx = mean error; maxPointErrorPx = worst target; maxPrecisionPx = RMS sample-to-sample precision (all CSS px). maxDataLoss is a fraction (0.2 = 20%); maxAttempts is the total number of attempts. All criteria must pass. For coarse demo tasks, consider 150 px mean and 300 px maximum target error.\ncalibrationQualityGate (Boolean): true enforces the thresholds; false records validation results but does not block on quality thresholds. Successful model fitting, usable validation and stable viewport remain required. The chosen setting and any bypass are saved in metadata.\nRecording: standard (gaze and quality), extended (+ pupil/head/eye features), diagnostic (+ SDK pipeline fields). compactData true stores compact tables; timingDiagnostics true enables browser frame/long-task probes independently. gazeDecimalPlaces -1 preserves full precision; 0–10 rounds gaze coordinates only. All profiles retain markers, AOIs, geometry changes and calibration metadata.\nDrift checks: enable driftCheckEnabled; driftCheckLayout = center, vertical3, horizontal3, spatial5, spatial7. driftCheckEvery = positive integer N (check before eligible units 1, 1+N, 1+2N...). Eligible units are whole passages, experimental saccade trials (not practice), or scenes depending on the template. Each target has driftSettleMs and driftSampleMs. Quality flags use driftMaxErrorPx, driftMaxPrecisionPx, driftMinValidFraction and driftMinValidSamples. Failed checks are recorded, not corrected or used to block progression. Gaze recording remains continuous."
     },
     "root": {
       "id": "root",
@@ -136,7 +181,7 @@
       ],
       "metadata": {
         "title": "OpenEyeTrack – Scene viewing",
-        "description": "Six original vector scenes, free viewing for five seconds, followed by recognition questions. Coarse region geometry recorded automatically. Demonstration only, not a validated experimental instrument. Add study-specific consent before participant testing.",
+        "description": "Six original vector scenes, free viewing for five seconds, followed by recognition questions. Coarse region geometry recorded automatically. Demonstration only, not a validated experimental instrument. Add study-specific consent before participant testing. Optional scheduled drift checks with one, horizontal/vertical three, five or seven targets; measurements only.",
         "repository": "https://github.com/martin-vasilev/OpenEyeTrack",
         "contributors": "OpenEyeTrack"
       },
@@ -144,7 +189,7 @@
         {
           "title": "OpenEyeTrack: load and attach",
           "message": "after:prepare",
-          "code": "const { OpenEyeTrackLabAdapter } = await import('https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/adapter.mjs?v=0.4.0');\nconst setup = this.options.content.find(c => c.options.title === 'OET: Setup');\nif (!setup) throw new Error('Missing OET: Setup component');\nconst calibration = setup.parameters;\nthis.oet = new OpenEyeTrackLabAdapter({\n  // Edit the OET: Setup open-box (Parameters) panel; custom counts are used only in custom mode.\n  preset: calibration.calibrationPreset,\n  customCalibration: {\n    points: calibration.calibrationPoints,\n    repetitions: calibration.calibrationRuns\n  },\n  retryPreset: calibration.calibrationRetry,\n  calibrationQualityGate: calibration.calibrationQualityGate ?? true,\n  maxAttempts: calibration.maxAttempts ?? 3,\n  maxValidationPx: calibration.maxValidationPx ?? 100,\n  maxPointErrorPx: calibration.maxPointErrorPx ?? 200,\n  maxPrecisionPx: calibration.maxPrecisionPx ?? 25,\n  maxDataLoss: calibration.maxDataLoss ?? 0.2,\n  recordingProfile: calibration.recordingProfile ?? 'standard',\n  compactData: calibration.compactData ?? true,\n  timingDiagnostics: calibration.timingDiagnostics ?? false,\n  gazeDecimalPlaces: calibration.gazeDecimalPlaces ?? -1,\n  titlePrefix: 'ET:',\n  // sdkBase: './openeyetrack/', // If SDK assets are bundled locally\n});\nthis.oet.attach(this);"
+          "code": "const { OpenEyeTrackLabAdapter } = await import('https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/adapter.mjs?v=0.4.5');\nconst setup = this.options.content.find(c => c.options.title === 'OET: Setup');\nif (!setup) throw new Error('Missing OET: Setup component');\nconst calibration = setup.parameters;\nthis.oet = new OpenEyeTrackLabAdapter({\n  // Edit the OET: Setup open-box (Parameters) panel; custom counts are used only in custom mode.\n  drift: {\n    enabled: calibration.driftCheckEnabled ?? false,\n    layout: calibration.driftCheckLayout ?? 'vertical3',\n    every: calibration.driftCheckEvery ?? 1,\n    settleMs: calibration.driftSettleMs ?? 700,\n    sampleMs: calibration.driftSampleMs ?? 1000,\n    maxErrorPx: calibration.driftMaxErrorPx ?? 100,\n    maxPrecisionPx: calibration.driftMaxPrecisionPx ?? 25,\n    minValidFraction: calibration.driftMinValidFraction ?? 0.8,\n    minValidSamples: calibration.driftMinValidSamples ?? 10\n  },\n  preset: calibration.calibrationPreset,\n  customCalibration: {\n    points: calibration.calibrationPoints,\n    repetitions: calibration.calibrationRuns\n  },\n  retryPreset: calibration.calibrationRetry,\n  calibrationQualityGate: calibration.calibrationQualityGate ?? true,\n  maxAttempts: calibration.maxAttempts ?? 3,\n  maxValidationPx: calibration.maxValidationPx ?? 100,\n  maxPointErrorPx: calibration.maxPointErrorPx ?? 200,\n  maxPrecisionPx: calibration.maxPrecisionPx ?? 25,\n  maxDataLoss: calibration.maxDataLoss ?? 0.2,\n  recordingProfile: calibration.recordingProfile ?? 'standard',\n  compactData: calibration.compactData ?? true,\n  timingDiagnostics: calibration.timingDiagnostics ?? false,\n  gazeDecimalPlaces: calibration.gazeDecimalPlaces ?? -1,\n  titlePrefix: 'ET:',\n  // sdkBase: './openeyetrack/', // If SDK assets are bundled locally\n});\nthis.oet.attach(this);"
         },
         {
           "title": "OpenEyeTrack: save and close",
@@ -158,6 +203,7 @@
       "type": "lab.flow.Sequence",
       "title": "park",
       "children": [
+        "scene-park-drift",
         "scene-park-fix",
         "scene-park-view",
         "scene-park-question"
@@ -224,6 +270,7 @@
       "type": "lab.flow.Sequence",
       "title": "desk",
       "children": [
+        "scene-desk-drift",
         "scene-desk-fix",
         "scene-desk-view",
         "scene-desk-question"
@@ -290,6 +337,7 @@
       "type": "lab.flow.Sequence",
       "title": "beach",
       "children": [
+        "scene-beach-drift",
         "scene-beach-fix",
         "scene-beach-view",
         "scene-beach-question"
@@ -356,6 +404,7 @@
       "type": "lab.flow.Sequence",
       "title": "street",
       "children": [
+        "scene-street-drift",
         "scene-street-fix",
         "scene-street-view",
         "scene-street-question"
@@ -422,6 +471,7 @@
       "type": "lab.flow.Sequence",
       "title": "kitchen",
       "children": [
+        "scene-kitchen-drift",
         "scene-kitchen-fix",
         "scene-kitchen-view",
         "scene-kitchen-question"
@@ -488,6 +538,7 @@
       "type": "lab.flow.Sequence",
       "title": "mountains",
       "children": [
+        "scene-mountains-drift",
         "scene-mountains-fix",
         "scene-mountains-view",
         "scene-mountains-question"
@@ -566,6 +617,72 @@
       "responses": [],
       "messageHandlers": [],
       "shuffle": true
+    },
+    "scene-park-drift": {
+      "id": "scene-park-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "scene-desk-drift": {
+      "id": "scene-desk-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "scene-beach-drift": {
+      "id": "scene-beach-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "scene-street-drift": {
+      "id": "scene-street-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "scene-kitchen-drift": {
+      "id": "scene-kitchen-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "scene-mountains-drift": {
+      "id": "scene-mountains-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
     }
   },
   "files": {
