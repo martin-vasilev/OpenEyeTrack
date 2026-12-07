@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.4.6 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.4.7 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.4.6';
+export const ADAPTER_VERSION = '0.4.7';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -289,11 +289,65 @@ export function createDriftTarget(config) {
   }
   return target;
 }
+// HeadZ is apparent face width, not physical depth. Distances are relative
+// to the calibration pose; each dimension can independently trigger a check.
+const HEAD_AXES=['headX','headY','headZ','headYaw','headPitch','headRoll'];
+export function resolveHeadOptions(options={}){
+  const config={enabled:false,maxDistance:3,maxTranslation:.03,maxScaleChange:.08,
+    maxYawDeg:5,maxPitchDeg:5,maxRollDeg:5,movementMs:1000,holdMs:1000,
+    timeoutMs:30000,driftAfter:true,...options};
+  for(const key of ['enabled','driftAfter'])if(typeof config[key]!=='boolean')throw Error('Invalid head '+key);
+  for(const key of ['maxDistance','maxTranslation','maxScaleChange','maxYawDeg','maxPitchDeg','maxRollDeg','movementMs','holdMs','timeoutMs'])
+    if(!Number.isFinite(config[key])||config[key]<=0)throw Error('Invalid head '+key);
+  if(config.timeoutMs<config.holdMs)throw Error('Head timeout must exceed hold time');
+  return config;
+}
+export function evaluateHeadPose(features,reference,config,factor=1){
+  const missing={usable:false,exceeded:false,distance:null,issues:['pose_unavailable'],deltas:{}};
+  if(!features||!reference||!HEAD_AXES.slice(0,3).every(k=>Number.isFinite(features[k])&&Number.isFinite(reference[k]?.median))||reference.headZ.median<=0)return missing;
+  const deltas={},z=[],issues=[];
+  const limits=[config.maxTranslation,config.maxTranslation,config.maxScaleChange,config.maxYawDeg,config.maxPitchDeg,config.maxRollDeg];
+  for(const [i,k] of HEAD_AXES.entries()){
+    const ref=reference[k];
+    if(!ref)continue;
+    if(!Number.isFinite(features[k])||!Number.isFinite(ref.median)||!(ref.robustSd>0))return missing;
+    let delta=features[k]-ref.median;
+    if(i>=3)delta=((delta+180)%360+360)%360-180;
+    z.push(delta/ref.robustSd);
+    deltas[k]=i===2?delta/ref.median:delta;
+    if(Math.abs(deltas[k])>limits[i]*factor)issues.push(k);
+  }
+  const distance=Math.sqrt(z.reduce((s,v)=>s+v*v,0)/z.length);
+  if(distance>config.maxDistance*factor)issues.push('distance');
+  return {usable:true,exceeded:issues.length>0,distance,issues,deltas};
+}
+// Advance only on distinct fresh MediaPipe results; stale/missing poses cannot
+// accumulate a hold. A displacement remains pending until sustained recovery.
+export function advanceHeadMonitor(state,pose,t,config){
+  const next={...state,lastTime:t};
+  const gap=state.lastTime==null||t-state.lastTime>500||t<state.lastTime;
+  if(gap){next.badSince=null;next.goodSince=null;}
+  if(!pose.usable){next.badSince=null;next.goodSince=null;return next;}
+  if(pose.exceeded){
+    next.goodSince=null;next.badSince??=t;
+    if(t-next.badSince>=config.movementMs)next.pending=true;
+  }else{
+    next.badSince=null;next.goodSince??=t;
+    if(t-next.goodSince>=config.holdMs)next.pending=false;
+  }
+  return next;
+}
 export class OpenEyeTrackLabAdapter {
   constructor(options = {}) {
     this.options = {sdkBase: DEFAULT_BASE, preset:'full', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, requireFullscreen:false, calibrationQualityGate:true, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'progressive', customCalibration:undefined, recordingProfile:'standard', compactData:true, gazeDecimalPlaces:-1, timingDiagnostics:options.recordingProfile==='diagnostic', ...options};
     prepareSampleExport([],this.options);
     this.driftConfig=resolveDriftOptions(options.drift);
+    this.headConfig=resolveHeadOptions(options.head);
+    this.headEvents=[];
+    this.headMonitor={pending:false,badSince:null,goodSince:null,lastTime:null};
+    this.headCurrent=null;
+    this.headMesh=null;
+    this.headReference=null;
     this.driftSlot=0;
     this.driftCounter=0;
     if (typeof this.options.requireFullscreen!=='boolean') throw new Error('requireFullscreen must be Boolean');
@@ -340,7 +394,7 @@ export class OpenEyeTrackLabAdapter {
     video.autoplay = true; video.muted = true; video.playsInline = true;
     video.style.cssText = 'position:fixed;left:-10000px;top:0;width:240px;height:180px;pointer-events:none;';
     document.body.append(video);
-    this.runtime = new sdk.OpenEyeTrackRuntime({video,assetBaseUrl:base.href,assets,recordDiagnostics:this.options.recordingProfile==='diagnostic'});
+    this.runtime = new sdk.OpenEyeTrackRuntime({video,assetBaseUrl:base.href,assets,recordDiagnostics:this.options.recordingProfile==='diagnostic',retainCalibrationFaceReference:this.headConfig.enabled,onFrame:this.headConfig.enabled?frame=>this.observeHead(frame):undefined});
     window.addEventListener('pagehide',this.pagehide);
   }
   async setup() {
@@ -398,6 +452,16 @@ export class OpenEyeTrackLabAdapter {
           after = geometry();
           changed ||= JSON.stringify(before)!==JSON.stringify(after);
           verdict = decideCalibration(result,config,this.options,changed,this.runtime.hasCalibration());
+          if(this.headConfig.enabled && verdict.accepted) {
+            const ref=this.runtime.getCalibrationFaceReference?.();
+            if(!ref||!result.calibration?.headPoseReference||ref.calibrationId!==result.calibration.id) {
+              verdict.accepted=false;verdict.blockingIssues.push('No usable calibration face reference');
+            }else{
+              this.headMesh=ref.face;
+              this.headReference=result.calibration.headPoseReference;
+              this.headReferenceDistance=ref.distance;
+            }
+          }
           if(this.options.requireFullscreen && document.fullscreenElement!==document.documentElement) {
             verdict.accepted=false;
             verdict.blockingIssues.push('Fullscreen is required');
@@ -593,6 +657,104 @@ export class OpenEyeTrackLabAdapter {
   }
   // Explicit candidate screen before a complete passage/trial/scene; count actual
   // visits after randomisation, not pages or low-level lab.js components.
+  observeHead(frame) {
+    if(!this.recording||!this.headConfig.enabled||!this.headReference)return;
+    const t=performance.now();
+    if(frame.detectedFaces!==1||!frame.face||!frame.features){
+      this.headCurrent=null;
+      this.headMonitor=advanceHeadMonitor(this.headMonitor,{usable:false},t,this.headConfig);
+      return;
+    }
+    if(frame.face===this.headCurrent?.face)return;
+    const pose=evaluateHeadPose(frame.features,this.headReference,this.headConfig);
+    this.headCurrent={face:frame.face,features:frame.features,pose,t};
+    const was=!!this.headMonitor.pending;
+    // Hysteresis: once pending, require 80% of the trigger limits to recover.
+    const evaluated=was?evaluateHeadPose(frame.features,this.headReference,this.headConfig,.8):pose;
+    this.headMonitor=advanceHeadMonitor(this.headMonitor,evaluated,t,this.headConfig);
+    if(was!==!!this.headMonitor.pending){
+      const event={timestamp:now(),type:this.headMonitor.pending?'displacement_detected':'pose_recovered',distance:pose.distance,issues:pose.issues,deltas:pose.deltas};
+      this.headEvents.push(event);
+      this.runtime.sendMessage('HEAD_'+event.type.toUpperCase());
+    }
+  }
+  async realignHead(component,context) {
+    if(!this.headConfig.enabled||!this.headMonitor.pending||!this.headMesh)return false;
+    const cfg=this.headConfig;
+    // If the participant already moved back, allow the monitor to clear the
+    // pending flag; do not require a prompt for a historical movement alone.
+    if(this.headCurrent&&performance.now()-this.headCurrent.t<=500&&!this.headCurrent.pose.exceeded&&!this.headMonitor.pending)return false;
+    const id=this.sessionId+':'+(++this.counter);
+    const started=now(),before=this.headCurrent?.pose??null;
+    let overlay=null,preview=null,disposed=false,skipped=false,heldSince=null,heldFrame=null,heldStamp=null,success=false,reason='timeout';
+    const dispose=()=>{disposed=true;overlay?.remove();if(preview)preview.srcObject=null;this.readingDisposers.delete(dispose);};
+    this.readingDisposers.add(dispose);
+    const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+    const virtual={options:{title:'ET: Head realignment',el:null}};
+    this.runtime.setTrial(id);
+    this.marker(virtual,id,'run');
+    try{
+      overlay=node('div');
+      overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#f4f6f8;color:#172033;display:grid;place-items:center;padding:16px;box-sizing:border-box;';
+      const panel=node('div');panel.style.cssText='max-width:720px;width:100%;max-height:95vh;overflow:auto;text-align:center;font:18px system-ui;';
+      const title=node('h2','Return to your calibration position');
+      const instruction=node('p','Align your blue face landmarks with the amber reference. Keep your head comfortably still.');
+      const wrap=node('div');wrap.style.cssText='position:relative;width:min(560px,100%);margin:12px auto;background:#172033;';
+      preview=node('video');preview.autoplay=true;preview.muted=true;preview.playsInline=true;preview.srcObject=this.video.srcObject;
+      preview.style.cssText='display:block;width:100%;height:auto;transform:scaleX(-1);';
+      const canvas=node('canvas');canvas.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;';
+      const status=node('p','Align your face with the reference');status.setAttribute('role','status');
+      const skip=node('button','Continue without realignment');skip.onclick=()=>{skipped=true;};
+      wrap.append(preview,canvas);panel.append(title,instruction,wrap,status,skip);overlay.append(panel);document.body.append(overlay);
+      virtual.options.el=overlay;
+      this.marker(virtual,id,'show');
+      const draw=()=>{
+        const w=this.video.videoWidth||640,h=this.video.videoHeight||360;
+        if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;
+        const ctx=canvas.getContext('2d');if(!ctx)return;
+        ctx.clearRect(0,0,w,h);
+        const points=(mesh,color)=>{
+          if(!mesh)return;ctx.fillStyle=color;
+          // Exclude iris landmarks: the alignment is of the face, not gaze.
+          for(const p of mesh.slice(0,468)){
+            ctx.beginPath();ctx.arc((1-p.x)*w,p.y*h,1.7,0,Math.PI*2);ctx.fill();
+          }
+        };
+        points(this.headMesh,'rgba(245,158,11,.85)');
+        points(this.headCurrent?.face,'rgba(14,165,233,.9)');
+      };
+      const deadline=performance.now()+cfg.timeoutMs;
+      while(!disposed&&this.recording&&!skipped&&performance.now()<deadline){
+        const current=this.headCurrent;
+        const fresh=current&&performance.now()-current.t<=500&&!document.hidden;
+        const pose=fresh?evaluateHeadPose(current.features,this.headReference,cfg,.8):null;
+        if(pose?.usable&&!pose.exceeded){
+          if(heldFrame!==current.face){
+            if(heldStamp==null||current.t-heldStamp>500)heldSince=current.t;
+            heldSince??=current.t;heldStamp=current.t;heldFrame=current.face;
+          }
+          status.textContent='Good alignment — hold still…';
+          if(heldStamp-heldSince>=cfg.holdMs){success=true;reason='aligned';break;}
+        }else{
+          heldSince=null;heldStamp=null;heldFrame=null;
+          status.textContent=fresh?'Align your face with the amber reference':'Keep one face visible to the camera';
+        }
+        draw();await wait(50);
+      }
+      if(skipped)reason='participant_skipped';
+      if(disposed||!this.recording)reason='interrupted';
+    }catch(error){reason='error';console.error('Head realignment failed',error);}
+    finally{
+      if(this.recording){this.marker(virtual,id,'end');this.runtime.setTrial(null);}
+      dispose();
+    }
+    if(success){this.headMonitor={pending:false,badSince:null,goodSince:null,lastTime:null};}
+    const after=this.headCurrent?.pose??null;
+    const event={type:'realignment',id,started,ended:now(),success,reason,...context,before,after};
+    this.headEvents.push(event);
+    if(this.recording)component.options.datastore.commit({sender:'ET: Head realignment',sender_type:'oet.HeadRealignment',oet_session_id:this.sessionId,oet_component_id:id,head_success:success,head_reason:reason,head_started:started,head_ended:event.ended,head_before:JSON.stringify(before),head_after:JSON.stringify(after),...context});
+    return success;
+  }
   attachDriftCheck(component) {
     component.on('show',async ()=>{
       if(!this.recording)return;
@@ -601,12 +763,15 @@ export class OpenEyeTrackLabAdapter {
       const p=component.parameters??{};
       const context={slot,provo_item_id:p.provo_item_id??null,trial_id:p.trial_id??null,
         phase:p.phase??null,condition:p.condition??null,scene_id:p.scene_id??p.image_id??p.scene??null};
-      if(!shouldRunDrift(config,slot)){
+      const realigned=await this.realignHead(component,context);
+      if(!this.recording)return;
+      const forced=realigned&&this.headConfig.driftAfter;
+      if(!shouldRunDrift(config,slot)&&!forced){
         Object.assign(component.data,{oet_drift_slot:slot,oet_drift_performed:false});
         await component.end('drift check not scheduled');return;
       }
       const checkId=this.sessionId+':drift:'+ (++this.driftCounter);
-      Object.assign(component.data,{oet_session_id:this.sessionId,oet_drift_slot:slot,oet_drift_check_id:checkId,oet_drift_performed:true});
+      Object.assign(component.data,{oet_session_id:this.sessionId,oet_drift_slot:slot,oet_drift_check_id:checkId,oet_drift_performed:true,oet_drift_after_realignment:forced});
       const results=[];
       let overlay=null,disposed=false,changed=false;
       const invalidate=()=>{changed=true;};
@@ -657,7 +822,7 @@ export class OpenEyeTrackLabAdapter {
           const position={x:rect.left+rect.width/2,y:rect.top+rect.height/2};
           this.marker(virtual,id,'show');
           const onset=this.markers.at(-1).timestamp;
-          this.markers.at(-1).drift={checkId,...context,layout:config.layout,point:index+1,nx,ny,targetAppearance:{...appearance}};
+          this.markers.at(-1).drift={checkId,...context,layout:config.layout,point:index+1,nx,ny,afterRealignment:forced,targetAppearance:{...appearance}};
           const from=onset+config.settleMs,to=from+config.sampleMs,observed=[];
           // Poll the existing sample API; deduplicate by camera frame ID. All
           // actual samples are independently preserved in the continuous stream.
@@ -673,7 +838,7 @@ export class OpenEyeTrackLabAdapter {
           const summary=summarizeDriftTarget(observed,position,config,!changed&&!document.hidden&&JSON.stringify(before)===JSON.stringify(geometry()));
           closeTarget();
           const row={sender:'ET: Drift target',sender_type:'oet.DriftTarget',oet_session_id:this.sessionId,oet_component_id:id,
-            drift_check_id:checkId,drift_slot:slot,provo_item_id:context.provo_item_id,trial_id:context.trial_id,
+            drift_check_id:checkId,drift_slot:slot,drift_after_realignment:forced,provo_item_id:context.provo_item_id,trial_id:context.trial_id,
             phase:context.phase,condition:context.condition,scene_id:context.scene_id,drift_layout:config.layout,drift_point:index+1,
             target_x:position.x,target_y:position.y,target_x_norm:nx,target_y_norm:ny,target_onset:onset,
             target_size_px:appearance.sizePx,target_shape:appearance.shape,target_color:appearance.color,
@@ -775,7 +940,7 @@ export class OpenEyeTrackLabAdapter {
       const samples = this.runtime.getRecordingData();
       const messages = this.runtime.getMessages();
       const sampleExport=prepareSampleExport(samples,this.options);
-      const metadata = {adapterVersion:ADAPTER_VERSION,driftSettings:this.driftConfig,driftSlots:this.driftSlot,driftChecks:this.driftCounter,fullscreenRequired:this.options.requireFullscreen,fullscreenEnteredByStudy:this.enteredFullscreen,sampleSchema:sampleExport.schema,recordingSettings:{recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
+      const metadata = {adapterVersion:ADAPTER_VERSION,headSettings:this.headConfig,headEvents:this.headEvents,headReferenceDistance:this.headReferenceDistance??null,driftSettings:this.driftConfig,driftSlots:this.driftSlot,driftChecks:this.driftCounter,fullscreenRequired:this.options.requireFullscreen,fullscreenEnteredByStudy:this.enteredFullscreen,sampleSchema:sampleExport.schema,recordingSettings:{recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
       this.result = {metadata,samples,messages,markers:this.markers};
       // Commit before root completion, so native lab.js transmit / JATOS
       // export sees gaze records in the same data array as behavioural rows.
@@ -807,6 +972,7 @@ export class OpenEyeTrackLabAdapter {
     this.recording = false;
     this.stopTiming();
     this.runtime?.close();
+    this.headMesh=null;this.headCurrent=null;this.headReference=null;
     this.video?.remove();
     if (this.workerBlob) URL.revokeObjectURL(this.workerBlob);
     this.workerBlob = null;
