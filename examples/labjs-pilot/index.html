@@ -21,6 +21,7 @@ pre { white-space:pre-wrap; overflow-wrap:anywhere; }
 <section id="controls">
 <h1>OpenEyeTrack × lab.js pilot</h1>
 <p>Start the camera, complete calibration, then follow five targets shown by lab.js. Gaze and behavioural records stay in this browser until you download them.</p>
+<div id="preparation-guide"></div>
 <video id="camera" autoplay muted playsinline></video>
 <div><label>Calibration <select id="preset"><option value="full">Full (13 × 5)</option><option value="quick">Quick (5 × 1)</option></select></label></div>
 <button id="start" disabled>Start camera and setup</button>
@@ -35,7 +36,7 @@ const status = message => { $('status').textContent = message; };
 const base = new URL('../../sdk/0.3.0/', location.href);
 const positions = [[50,50],[16,18],[84,18],[16,82],[84,82]];
 let tracker, result, store, behavioralCsv, busy = false;
-const PILOT_REVISION = '2';
+const PILOT_REVISION = '3';
 function saveFile(name, text, type) {
   const blob = new Blob([text], {type});
   if (!blob.size) throw new Error('Refusing to download empty '+name);
@@ -47,7 +48,8 @@ function saveFile(name, text, type) {
 }
 try {
   if (!window.lab?.html?.Screen) throw new Error('lab.js library failed to load');
-  const sdk = await import(new URL('openeyetrack.es.js',base).href);
+  const sdk = await import(new URL('openeyetrack.es.js?prep=0.4.9',base).href);
+  $('preparation-guide').innerHTML = sdk.calibrationPreparationMarkup();
   const manifest = await fetch(new URL('sdk-manifest.json',base)).then(r => {if(!r.ok) throw new Error('SDK manifest HTTP '+r.status); return r.json();});
   if (String(sdk.OPEN_EYE_TRACK_API_VERSION) !== '1' || String(manifest.experimentApiVersion) !== '1') throw new Error('Unexpected SDK API version');
   tracker = new sdk.OpenEyeTrackRuntime({video:$('camera'),assetBaseUrl:base.href});
