@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -121,10 +122,36 @@ jobs:
         uses: actions/configure-pages@v5
 
       - name: Upload Pages artifact
+        id: pages_artifact
         uses: actions/upload-pages-artifact@v4
         with:
           path: ./site
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # Artifact registration can lag behind the upload response. Check the
+      # same REST listing used by deploy-pages before invoking deployment.
+      - name: Verify Pages artifact availability
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_NAME: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+          ARTIFACT_ID: ${{ steps.pages_artifact.outputs.artifact_id }}
+        run: |
+          test -n "$ARTIFACT_ID"
+          for attempt in $(seq 1 12); do
+            if ids=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" -f name="$ARTIFACT_NAME" --jq '.artifacts[] | select(.expired == false) | .id'); then
+              if [ "$ids" = "$ARTIFACT_ID" ]; then
+                echo "Verified Pages artifact $ARTIFACT_NAME ($ARTIFACT_ID)"
+                exit 0
+              fi
+            fi
+            echo "Artifact not uniquely visible yet (check $attempt/12)"
+            if [ "$attempt" -lt 12 ]; then sleep 5; fi
+          done
+          echo '::error::The uploaded Pages artifact did not become uniquely visible through the GitHub API.'
+          exit 1
 
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
