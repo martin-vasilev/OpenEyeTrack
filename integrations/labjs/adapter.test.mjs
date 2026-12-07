@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {OpenEyeTrackLabAdapter,resolveHeadOptions,evaluateHeadPose,advanceHeadMonitor,createDriftTarget,DRIFT_LAYOUTS,resolveDriftOptions,shouldRunDrift,summarizeDriftTarget,enterStudyFullscreen,readingLineBands,readingTokens,readingWordCount,collectReadingWords,prepareSampleExport,decodeSampleChunk,evaluateCalibration,decideCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
+import {OpenEyeTrackLabAdapter,drawHeadGuide,headGuideHint,resolveHeadOptions,evaluateHeadPose,advanceHeadMonitor,createDriftTarget,DRIFT_LAYOUTS,resolveDriftOptions,shouldRunDrift,summarizeDriftTarget,enterStudyFullscreen,readingLineBands,readingTokens,readingWordCount,collectReadingWords,prepareSampleExport,decodeSampleChunk,evaluateCalibration,decideCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
 
 const study = JSON.parse(readFileSync(new URL('./openeyetrack-example.study.json',import.meta.url),'utf8'));
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
@@ -140,7 +140,7 @@ for (const name of ['pro-anti-saccade','provo-large-print-reading','scene-viewin
   }
   visit('root');
   assert.equal(seen.size,Object.keys(s.components).length);
-  assert.equal(s.components['5'].parameters.length,34);
+  assert.equal(s.components['5'].parameters.length,35);
   for(const [key,value,type] of [['recordingProfile','standard','string'],['compactData','true','boolean'],['timingDiagnostics','false','boolean'],['gazeDecimalPlaces','-1','number']]) {
     const p=s.components['5'].parameters.find(p=>p.name===key);
     assert.deepEqual([p?.value,p?.type],[value,type]);
@@ -564,3 +564,29 @@ try{
   assert.equal(skipped.data.oet_drift_performed,false);
 }finally{Object.assign(globalThis,headSaved);}
 console.log('Realignment overlay, continuous recording, timeout cleanup and disabled drift path passed.');
+
+assert.equal(resolveHeadOptions().guide,'outline');
+assert.throws(()=>resolveHeadOptions({guide:'invalid'}),/Invalid head guide/);
+const guideMesh=Array.from({length:478},(_,i)=>({x:.2+i/1000,y:.3+i/2000}));
+let arcs=[],lines=[],strokes=0;
+const guideCtx={clearRect(){},beginPath(){},moveTo(...p){lines.push(p);},lineTo(...p){lines.push(p);},closePath(){},setLineDash(){},stroke(){strokes++;},arc(...p){arcs.push(p);},fill(){}};
+drawHeadGuide(guideCtx,guideMesh,guideMesh,640,360,'outline');
+assert.equal(arcs.length,12);
+assert.ok(lines.length>=36);
+assert.ok(strokes>12);
+assert.equal(arcs[0][2],8);
+assert.equal(arcs[6][2],4.5);
+arcs=[];lines=[];
+drawHeadGuide(guideCtx,guideMesh,guideMesh,640,360,'sparse');
+assert.equal(arcs.length,12);assert.equal(lines.length,0);
+arcs=[];
+drawHeadGuide(guideCtx,guideMesh,guideMesh,640,360,'mesh');
+assert.equal(arcs.length,936);
+assert.equal(headGuideHint(evaluateHeadPose({...neutral,headX:.55},headRef,headCfg),headCfg),'Move slightly right');
+assert.equal(headGuideHint(evaluateHeadPose({...neutral,headY:.55},headRef,headCfg),headCfg),'Move slightly up');
+assert.equal(headGuideHint(null,headCfg),'Keep one face visible to the camera');
+for(const s of [reading,pro,scene]){
+  assert.equal(s.components['5'].parameters.find(p=>p.name==='headRealignmentGuide').value,'outline');
+  assert.ok(s.components.root.messageHandlers[0].code.includes('calibration.headRealignmentGuide'));
+}
+console.log('Simplified head guide geometry, styles, hints and template options passed.');
