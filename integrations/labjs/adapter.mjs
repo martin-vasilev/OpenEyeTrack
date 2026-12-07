@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.4.8 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.4.9 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.4.8';
+export const ADAPTER_VERSION = '0.4.9';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -422,8 +422,8 @@ export class OpenEyeTrackLabAdapter {
     this.readingDisposers = new Set();
     this.pagehide = () => this.close();
   }
-  async initialize() {
-    if (this.runtime) return;
+  async loadSdk() {
+    if(this.sdk)return this.sdk;
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) throw new Error('Webcam requires HTTPS or localhost and camera permission.');
     const base = new URL(this.options.sdkBase, location.href);
     if (!base.pathname.endsWith('/')) base.pathname += '/';
@@ -433,6 +433,12 @@ export class OpenEyeTrackLabAdapter {
     const sdk = await import(sdkUrl.href);
     if (String(sdk.OPEN_EYE_TRACK_API_VERSION) !== '1') throw new Error('Unsupported OpenEyeTrack Experiment API');
     this.sdk = sdk;
+    return sdk;
+  }
+  async initialize() {
+    if (this.runtime) return;
+    const sdk = await this.loadSdk();
+    const base = new URL(this.base);
     const worker = new URL('workers/face-landmarker.worker.js',base);
     // Worker constructor requires a same-origin entry. The blob imports the
     // packaged module via CORS; the SDK passes absolute model and WASM URLs.
@@ -451,19 +457,32 @@ export class OpenEyeTrackLabAdapter {
   async setup() {
     // User gesture and a visible error rather than silently proceeding.
     const overlay = node('div');
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:white;color:#172033;display:grid;place-items:center;padding:24px;';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#f4f6f8;color:#172033;display:grid;place-items:center;padding:12px;box-sizing:border-box;overflow:auto;';
     const panel = node('div');
-    panel.style.cssText = 'max-width:580px;font:18px system-ui;text-align:center;';
-    const title = node('h2','Webcam eye-tracking setup');
-    const text = node('p','This example estimates gaze locally from your webcam. Click to allow camera access and follow the calibration targets. No video is saved by this adapter.');
+    panel.style.cssText = 'width:min(900px,100%);max-height:calc(100vh - 24px);overflow:auto;box-sizing:border-box;padding:18px 22px;background:white;border:1px solid #dbe3e8;border-radius:16px;font:15px/1.4 system-ui;text-align:center;';
+    const title = node('h2','Prepare for eye tracking');
+    title.style.cssText='margin:0 0 6px;font:700 25px/1.2 system-ui;';
+    const text = node('p','Follow these six tips for accurate eye tracking. Your webcam is used locally; no video is saved by this adapter.');
+    text.style.cssText='margin:0 0 10px;font:15px/1.35 system-ui;';
+    const guide=node('div');
     const button = node('button',this.options.requireFullscreen?'Enter fullscreen and start calibration':'Start camera and calibration');
-    if(this.options.requireFullscreen) text.textContent += ' The study requires fullscreen before calibration. Keep fullscreen enabled until the experiment ends.';
+    if(this.options.requireFullscreen) text.textContent += ' Keep fullscreen enabled throughout the study.';
+    button.style.cssText='padding:11px 17px;background:#172033;color:white;border:0;border-radius:9px;font:700 15px system-ui;cursor:pointer;';
     const status = node('p');
     status.setAttribute('role','status');
-    panel.append(title,text,button,status); overlay.append(panel); document.body.append(overlay);
+    panel.append(title,text,guide,button,status); overlay.append(panel); document.body.append(overlay);
+    // Only load the module; no runtime or camera is started before the click.
+    button.disabled=true;status.textContent='Loading preparation guide…';
+    try {
+      const sdk=await this.loadSdk();
+      if(typeof sdk.calibrationPreparationMarkup!=='function')throw new Error('Preparation guide unavailable; deploy the matching SDK');
+      guide.innerHTML=sdk.calibrationPreparationMarkup();
+      status.textContent='';button.disabled=false;
+    }catch(error){overlay.remove();throw error;}
     await new Promise((resolve,reject) => {
       const abort = node('button','End session');
-      panel.append(abort);
+      abort.style.cssText='padding:9px 14px;background:white;color:#172033;border:1px solid #cbd5e1;border-radius:9px;font:15px system-ui;cursor:pointer;';
+      button.insertAdjacentElement('afterend',abort);abort.style.marginLeft='8px';
       let busy = false;
       const fail = error => {
         this.close(); button.remove(); abort.remove();
@@ -536,7 +555,7 @@ export class OpenEyeTrackLabAdapter {
           fail(new Error('Calibration did not meet quality requirements after '+attempt+' attempts')); return;
         }
         title.textContent = 'Please repeat calibration';
-        text.textContent = 'Keep your head steady, look directly at each target, and keep this browser window unchanged. The experiment cannot start until calibration passes.';
+        text.textContent = 'Review the tips below. Keep your head steady, look at the centre of each dot until it moves, and keep the browser window unchanged. The experiment cannot start until calibration is accepted.';
         const mean = result?.validation?.meanPx;
         status.textContent = 'Attempt '+attempt+'/'+this.options.maxAttempts+
           (Number.isFinite(mean)?' · mean error '+mean.toFixed(1)+' px. ':' · ')+verdict.blockingIssues.join('; ');
