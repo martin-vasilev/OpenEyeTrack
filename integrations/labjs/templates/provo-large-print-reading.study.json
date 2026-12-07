@@ -153,13 +153,68 @@
           "name": "driftMinValidSamples",
           "value": "10",
           "type": "number"
+        },
+        {
+          "name": "headRealignmentEnabled",
+          "value": "true",
+          "type": "boolean"
+        },
+        {
+          "name": "headMaxDistance",
+          "value": "3",
+          "type": "number"
+        },
+        {
+          "name": "headMaxTranslation",
+          "value": "0.03",
+          "type": "number"
+        },
+        {
+          "name": "headMaxScaleChange",
+          "value": "0.08",
+          "type": "number"
+        },
+        {
+          "name": "headMaxYawDeg",
+          "value": "5",
+          "type": "number"
+        },
+        {
+          "name": "headMaxPitchDeg",
+          "value": "5",
+          "type": "number"
+        },
+        {
+          "name": "headMaxRollDeg",
+          "value": "5",
+          "type": "number"
+        },
+        {
+          "name": "headMovementDurationMs",
+          "value": "1000",
+          "type": "number"
+        },
+        {
+          "name": "headRealignmentHoldMs",
+          "value": "1000",
+          "type": "number"
+        },
+        {
+          "name": "headRealignmentTimeoutMs",
+          "value": "30000",
+          "type": "number"
+        },
+        {
+          "name": "driftCheckAfterRealignment",
+          "value": "true",
+          "type": "boolean"
         }
       ],
       "responses": [],
       "messageHandlers": [],
       "content": "<main class=\"content-vertical-center content-horizontal-center\"><p>Preparing webcam calibration…</p></main>",
       "_tab": "Parameters",
-      "notes": "OpenEyeTrack calibration settings (researcher only)\nChoose calibrationPreset: quick (9 × 2), medium (13 × 3), full (13 × 5), or custom.\nIn custom mode choose calibrationPoints: 5, 9, 13, 15 or 25; calibrationRuns: 1–5.\ncalibrationRetry: progressive, same, quick, medium, full, or custom.\nKeep the point and run parameters numerical. The quality gate still applies.\nQuality gate (numerical settings): maxValidationPx = mean error; maxPointErrorPx = worst target; maxPrecisionPx = RMS sample-to-sample precision (all CSS px). maxDataLoss is a fraction (0.2 = 20%); maxAttempts is the total number of attempts. All criteria must pass. For coarse demo tasks, consider 150 px mean and 300 px maximum target error.\ncalibrationQualityGate (Boolean): true enforces the thresholds; false records validation results but does not block on quality thresholds. Successful model fitting, usable validation and stable viewport remain required. The chosen setting and any bypass are saved in metadata.\nRecording: standard (gaze and quality), extended (+ pupil/head/eye features), diagnostic (+ SDK pipeline fields). compactData true stores compact tables; timingDiagnostics true enables browser frame/long-task probes independently. gazeDecimalPlaces -1 preserves full precision; 0–10 rounds gaze coordinates only. All profiles retain markers, AOIs, geometry changes and calibration metadata.\nFullscreen is required for this reading template. The start button enters fullscreen before calibration. If your browser blocks it, open the study in a separate browser tab.\nDrift checks: enable driftCheckEnabled; driftCheckLayout = center, vertical3, horizontal3, spatial5, spatial7. driftCheckEvery = positive integer N (check before eligible units 1, 1+N, 1+2N...). Eligible units are whole passages, experimental saccade trials (not practice), or scenes depending on the template. Each target has driftSettleMs and driftSampleMs. Quality flags use driftMaxErrorPx, driftMaxPrecisionPx, driftMinValidFraction and driftMinValidSamples. Failed checks are recorded, not corrected or used to block progression. Gaze recording remains continuous."
+      "notes": "OpenEyeTrack calibration settings (researcher only)\nChoose calibrationPreset: quick (9 × 2), medium (13 × 3), full (13 × 5), or custom.\nIn custom mode choose calibrationPoints: 5, 9, 13, 15 or 25; calibrationRuns: 1–5.\ncalibrationRetry: progressive, same, quick, medium, full, or custom.\nKeep the point and run parameters numerical. The quality gate still applies.\nQuality gate (numerical settings): maxValidationPx = mean error; maxPointErrorPx = worst target; maxPrecisionPx = RMS sample-to-sample precision (all CSS px). maxDataLoss is a fraction (0.2 = 20%); maxAttempts is the total number of attempts. All criteria must pass. For coarse demo tasks, consider 150 px mean and 300 px maximum target error.\ncalibrationQualityGate (Boolean): true enforces the thresholds; false records validation results but does not block on quality thresholds. Successful model fitting, usable validation and stable viewport remain required. The chosen setting and any bypass are saved in metadata.\nRecording: standard (gaze and quality), extended (+ pupil/head/eye features), diagnostic (+ SDK pipeline fields). compactData true stores compact tables; timingDiagnostics true enables browser frame/long-task probes independently. gazeDecimalPlaces -1 preserves full precision; 0–10 rounds gaze coordinates only. All profiles retain markers, AOIs, geometry changes and calibration metadata.\nFullscreen is required for this reading template. The start button enters fullscreen before calibration. If your browser blocks it, open the study in a separate browser tab.\nDrift checks: enable driftCheckEnabled; driftCheckLayout = center, vertical3, horizontal3, spatial5, spatial7. driftCheckEvery = positive integer N (check before eligible units 1, 1+N, 1+2N...). Eligible units are whole passages, experimental saccade trials (not practice), or scenes depending on the template. Each target has driftSettleMs and driftSampleMs. Quality flags use driftMaxErrorPx, driftMaxPrecisionPx, driftMinValidFraction and driftMinValidSamples. Failed checks are recorded, not corrected or used to block progression. Gaze recording remains continuous.\nHead realignment: headRealignmentEnabled enables sustained-displacement monitoring and local mesh realignment before the next complete passage/trial/scene. Thresholds are relative to the accepted calibration pose: headMaxTranslation is a fraction of camera image width/height, headMaxScaleChange is relative apparent face-width change, angles are degrees, headMaxDistance is robust-SD distance. Any threshold exceeded for headMovementDurationMs triggers a pending check. Recovery uses 80% of these limits for headRealignmentHoldMs. On timeout or participant skip, continue with a flagged event. driftCheckAfterRealignment forces a drift check after successful alignment even if normal scheduled drift checks are disabled. No automatic gaze correction or recalibration."
     },
     "root": {
       "id": "root",
@@ -181,7 +236,7 @@
       ],
       "metadata": {
         "title": "OpenEyeTrack – Large-print Provo reading",
-        "description": "Ten Provo passages (archive item IDs 4, 5, 6, 7, 10, 20, 22, 37, 44, 50), randomly ordered; short paginated text and newly written comprehension questions. Corpus: Luke & Christianson (2018), doi:10.3758/s13428-017-0908-4. Demonstration only, not a validated experimental instrument. Add study-specific consent before participant testing. Arrow-key navigation within passages, separate records for every visit, and text lines centred in vertical thirds. Automatic word AOIs with rendered CSS-pixel bounds and stable passage token IDs. Full-viewport-third line assignment regions are saved separately from exact text bounds. Study-supplied Cascadia Mono regular webfont, ligatures disabled, required before setup. Fullscreen required before calibration. Passage order is recorded. Optional scheduled drift checks with one, horizontal/vertical three, five or seven targets; measurements only.",
+        "description": "Ten Provo passages (archive item IDs 4, 5, 6, 7, 10, 20, 22, 37, 44, 50), randomly ordered; short paginated text and newly written comprehension questions. Corpus: Luke & Christianson (2018), doi:10.3758/s13428-017-0908-4. Demonstration only, not a validated experimental instrument. Add study-specific consent before participant testing. Arrow-key navigation within passages, separate records for every visit, and text lines centred in vertical thirds. Automatic word AOIs with rendered CSS-pixel bounds and stable passage token IDs. Full-viewport-third line assignment regions are saved separately from exact text bounds. Study-supplied Cascadia Mono regular webfont, ligatures disabled, required before setup. Fullscreen required before calibration. Passage order is recorded. Optional scheduled drift checks with one, horizontal/vertical three, five or seven targets; measurements only. Optional head-pose realignment at experimental-unit boundaries; local reference mesh only.",
         "repository": "https://github.com/martin-vasilev/OpenEyeTrack",
         "contributors": "OpenEyeTrack"
       },
@@ -189,7 +244,7 @@
         {
           "title": "OpenEyeTrack: load and attach",
           "message": "after:prepare",
-          "code": "// Require the study-supplied font before attaching the camera setup.\ntry {\n  if (!document.fonts) throw new Error('Browser does not support web fonts');\n  const faces = await document.fonts.load('400 52px \"OET Cascadia Mono\"', \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,;'-+\");\n  await document.fonts.ready;\n  if (!faces.length || !faces.every(face => face.status === 'loaded')) throw new Error('Study font did not load');\n} catch (error) {\n  alert('The reading study font could not load. Please reload the study. No eye-tracking trials will start.');\n  throw error;\n}\nthis.data.oet_reading_font = 'Cascadia Mono Latin 400 (pinned webfont)';\nconst { OpenEyeTrackLabAdapter } = await import('https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/adapter.mjs?v=0.4.6');\nconst setup = this.options.content.find(c => c.options.title === 'OET: Setup');\nif (!setup) throw new Error('Missing OET: Setup component');\nconst calibration = setup.parameters;\nthis.oet = new OpenEyeTrackLabAdapter({\n  // Edit the OET: Setup open-box (Parameters) panel; custom counts are used only in custom mode.\n  requireFullscreen: true,\n  drift: {\n    enabled: calibration.driftCheckEnabled ?? false,\n    layout: calibration.driftCheckLayout ?? 'vertical3',\n    every: calibration.driftCheckEvery ?? 1,\n    settleMs: calibration.driftSettleMs ?? 700,\n    sampleMs: calibration.driftSampleMs ?? 1000,\n    maxErrorPx: calibration.driftMaxErrorPx ?? 100,\n    maxPrecisionPx: calibration.driftMaxPrecisionPx ?? 25,\n    minValidFraction: calibration.driftMinValidFraction ?? 0.8,\n    minValidSamples: calibration.driftMinValidSamples ?? 10\n  },\n  preset: calibration.calibrationPreset,\n  customCalibration: {\n    points: calibration.calibrationPoints,\n    repetitions: calibration.calibrationRuns\n  },\n  retryPreset: calibration.calibrationRetry,\n  calibrationQualityGate: calibration.calibrationQualityGate ?? true,\n  maxAttempts: calibration.maxAttempts ?? 3,\n  maxValidationPx: calibration.maxValidationPx ?? 100,\n  maxPointErrorPx: calibration.maxPointErrorPx ?? 200,\n  maxPrecisionPx: calibration.maxPrecisionPx ?? 25,\n  maxDataLoss: calibration.maxDataLoss ?? 0.2,\n  recordingProfile: calibration.recordingProfile ?? 'standard',\n  compactData: calibration.compactData ?? true,\n  timingDiagnostics: calibration.timingDiagnostics ?? false,\n  gazeDecimalPlaces: calibration.gazeDecimalPlaces ?? -1,\n  titlePrefix: 'ET:',\n  // sdkBase: './openeyetrack/', // If SDK assets are bundled locally\n});\nthis.oet.attach(this);"
+          "code": "// Require the study-supplied font before attaching the camera setup.\ntry {\n  if (!document.fonts) throw new Error('Browser does not support web fonts');\n  const faces = await document.fonts.load('400 52px \"OET Cascadia Mono\"', \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,;'-+\");\n  await document.fonts.ready;\n  if (!faces.length || !faces.every(face => face.status === 'loaded')) throw new Error('Study font did not load');\n} catch (error) {\n  alert('The reading study font could not load. Please reload the study. No eye-tracking trials will start.');\n  throw error;\n}\nthis.data.oet_reading_font = 'Cascadia Mono Latin 400 (pinned webfont)';\nconst { OpenEyeTrackLabAdapter } = await import('https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/adapter.mjs?v=0.4.7');\nconst setup = this.options.content.find(c => c.options.title === 'OET: Setup');\nif (!setup) throw new Error('Missing OET: Setup component');\nconst calibration = setup.parameters;\nthis.oet = new OpenEyeTrackLabAdapter({\n  // Edit the OET: Setup open-box (Parameters) panel; custom counts are used only in custom mode.\n  requireFullscreen: true,\n  head: {\n    enabled: calibration.headRealignmentEnabled ?? false,\n    maxDistance: calibration.headMaxDistance ?? 3,\n    maxTranslation: calibration.headMaxTranslation ?? 0.03,\n    maxScaleChange: calibration.headMaxScaleChange ?? 0.08,\n    maxYawDeg: calibration.headMaxYawDeg ?? 5,\n    maxPitchDeg: calibration.headMaxPitchDeg ?? 5,\n    maxRollDeg: calibration.headMaxRollDeg ?? 5,\n    movementMs: calibration.headMovementDurationMs ?? 1000,\n    holdMs: calibration.headRealignmentHoldMs ?? 1000,\n    timeoutMs: calibration.headRealignmentTimeoutMs ?? 30000,\n    driftAfter: calibration.driftCheckAfterRealignment ?? true\n  },\n  drift: {\n    enabled: calibration.driftCheckEnabled ?? false,\n    layout: calibration.driftCheckLayout ?? 'vertical3',\n    every: calibration.driftCheckEvery ?? 1,\n    settleMs: calibration.driftSettleMs ?? 700,\n    sampleMs: calibration.driftSampleMs ?? 1000,\n    maxErrorPx: calibration.driftMaxErrorPx ?? 100,\n    maxPrecisionPx: calibration.driftMaxPrecisionPx ?? 25,\n    minValidFraction: calibration.driftMinValidFraction ?? 0.8,\n    minValidSamples: calibration.driftMinValidSamples ?? 10\n  },\n  preset: calibration.calibrationPreset,\n  customCalibration: {\n    points: calibration.calibrationPoints,\n    repetitions: calibration.calibrationRuns\n  },\n  retryPreset: calibration.calibrationRetry,\n  calibrationQualityGate: calibration.calibrationQualityGate ?? true,\n  maxAttempts: calibration.maxAttempts ?? 3,\n  maxValidationPx: calibration.maxValidationPx ?? 100,\n  maxPointErrorPx: calibration.maxPointErrorPx ?? 200,\n  maxPrecisionPx: calibration.maxPrecisionPx ?? 25,\n  maxDataLoss: calibration.maxDataLoss ?? 0.2,\n  recordingProfile: calibration.recordingProfile ?? 'standard',\n  compactData: calibration.compactData ?? true,\n  timingDiagnostics: calibration.timingDiagnostics ?? false,\n  gazeDecimalPlaces: calibration.gazeDecimalPlaces ?? -1,\n  titlePrefix: 'ET:',\n  // sdkBase: './openeyetrack/', // If SDK assets are bundled locally\n});\nthis.oet.attach(this);"
         },
         {
           "title": "OpenEyeTrack: save and close",
