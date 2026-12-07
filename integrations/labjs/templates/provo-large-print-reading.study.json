@@ -9,7 +9,7 @@
       "id": "1",
       "type": "lab.html.Screen",
       "title": "Instructions",
-      "content": "<main class=\"oet-instruction\"><div><h2>OpenEyeTrack – Large-print Provo reading</h2><p>Read the large-print text naturally and for meaning. Each passage is split into short pages. Read each page once, then press Space when ready.</p><p>Answer a Yes/No question after each passage using Y or N. Look at the text rather than moving your head.</p><p>Press Space to begin webcam setup.</p></div></main>",
+      "content": "<main class=\"oet-instruction\"><div><h2>OpenEyeTrack – Large-print Provo reading</h2><p>Read each passage naturally and for meaning. Each passage is divided into short pages.</p><p>Press the <b>Right Arrow (→)</b> to move to the next page and the <b>Left Arrow (←)</b> to return to an earlier page of the same passage. Press Right Arrow on the final page to start the comprehension question. You cannot return to a passage after leaving it.</p><p>Answer each question using Y or N. Keep your head comfortably steady.</p><p>Press Space to begin webcam setup.</p></div></main>",
       "files": [],
       "parameters": [],
       "responses": [
@@ -138,7 +138,7 @@
       ],
       "metadata": {
         "title": "OpenEyeTrack – Large-print Provo reading",
-        "description": "Three Provo passages (MoTR stimulus table item IDs 7, 20, 37) from public-domain fiction; short paginated text and original comprehension questions. Corpus: Luke & Christianson (2018), doi:10.3758/s13428-017-0908-4. Demonstration only, not a validated experimental instrument. Add study-specific consent before participant testing.",
+        "description": "Three Provo passages (MoTR stimulus table item IDs 7, 20, 37) from public-domain fiction; short paginated text and original comprehension questions. Corpus: Luke & Christianson (2018), doi:10.3758/s13428-017-0908-4. Demonstration only, not a validated experimental instrument. Add study-specific consent before participant testing. Arrow-key navigation within passages, separate records for every visit, and text lines centred in vertical thirds.",
         "repository": "https://github.com/martin-vasilev/OpenEyeTrack",
         "contributors": "OpenEyeTrack"
       },
@@ -146,7 +146,7 @@
         {
           "title": "OpenEyeTrack: load and attach",
           "message": "after:prepare",
-          "code": "const { OpenEyeTrackLabAdapter } = await import('https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/adapter.mjs?v=0.4.0');\nconst setup = this.options.content.find(c => c.options.title === 'OET: Setup');\nif (!setup) throw new Error('Missing OET: Setup component');\nconst calibration = setup.parameters;\nthis.oet = new OpenEyeTrackLabAdapter({\n  // Edit the OET: Setup open-box (Parameters) panel; custom counts are used only in custom mode.\n  preset: calibration.calibrationPreset,\n  customCalibration: {\n    points: calibration.calibrationPoints,\n    repetitions: calibration.calibrationRuns\n  },\n  retryPreset: calibration.calibrationRetry,\n  calibrationQualityGate: calibration.calibrationQualityGate ?? true,\n  maxAttempts: calibration.maxAttempts ?? 3,\n  maxValidationPx: calibration.maxValidationPx ?? 100,\n  maxPointErrorPx: calibration.maxPointErrorPx ?? 200,\n  maxPrecisionPx: calibration.maxPrecisionPx ?? 25,\n  maxDataLoss: calibration.maxDataLoss ?? 0.2,\n  recordingProfile: calibration.recordingProfile ?? 'standard',\n  compactData: calibration.compactData ?? true,\n  timingDiagnostics: calibration.timingDiagnostics ?? false,\n  gazeDecimalPlaces: calibration.gazeDecimalPlaces ?? -1,\n  titlePrefix: 'ET:',\n  // sdkBase: './openeyetrack/', // If SDK assets are bundled locally\n});\nthis.oet.attach(this);"
+          "code": "const { OpenEyeTrackLabAdapter } = await import('https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/adapter.mjs?v=0.4.1');\nconst setup = this.options.content.find(c => c.options.title === 'OET: Setup');\nif (!setup) throw new Error('Missing OET: Setup component');\nconst calibration = setup.parameters;\nthis.oet = new OpenEyeTrackLabAdapter({\n  // Edit the OET: Setup open-box (Parameters) panel; custom counts are used only in custom mode.\n  preset: calibration.calibrationPreset,\n  customCalibration: {\n    points: calibration.calibrationPoints,\n    repetitions: calibration.calibrationRuns\n  },\n  retryPreset: calibration.calibrationRetry,\n  calibrationQualityGate: calibration.calibrationQualityGate ?? true,\n  maxAttempts: calibration.maxAttempts ?? 3,\n  maxValidationPx: calibration.maxValidationPx ?? 100,\n  maxPointErrorPx: calibration.maxPointErrorPx ?? 200,\n  maxPrecisionPx: calibration.maxPrecisionPx ?? 25,\n  maxDataLoss: calibration.maxDataLoss ?? 0.2,\n  recordingProfile: calibration.recordingProfile ?? 'standard',\n  compactData: calibration.compactData ?? true,\n  timingDiagnostics: calibration.timingDiagnostics ?? false,\n  gazeDecimalPlaces: calibration.gazeDecimalPlaces ?? -1,\n  titlePrefix: 'ET:',\n  // sdkBase: './openeyetrack/', // If SDK assets are bundled locally\n});\nthis.oet.attach(this);"
         },
         {
           "title": "OpenEyeTrack: save and close",
@@ -161,199 +161,10 @@
       "title": "ET: Reading start",
       "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
       "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "1",
-          "type": "number"
-        }
-      ],
+      "parameters": [],
       "responses": [],
       "messageHandlers": [],
       "timeout": "700"
-    },
-    "p7-page1": {
-      "id": "p7-page1",
-      "type": "lab.html.Screen",
-      "title": "ET: Read page",
-      "content": "<div class=\"oet-reading\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">Dorothy didn't know. She looked</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">around her anxiously for some</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">familiar landmark; but</span></div>",
-      "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "1",
-          "type": "number"
-        },
-        {
-          "name": "line_count",
-          "value": "3",
-          "type": "number"
-        },
-        {
-          "name": "page_text",
-          "value": "Dorothy didn't know. She looked\naround her anxiously for some\nfamiliar landmark; but",
-          "type": "string"
-        }
-      ],
-      "responses": [
-        {
-          "label": "next",
-          "event": "keypress",
-          "target": "",
-          "filter": "Space"
-        }
-      ],
-      "messageHandlers": []
-    },
-    "p7-page2-fix": {
-      "id": "p7-page2-fix",
-      "type": "lab.html.Screen",
-      "title": "ET: Reading start",
-      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
-      "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "2",
-          "type": "number"
-        }
-      ],
-      "responses": [],
-      "messageHandlers": [],
-      "timeout": "700"
-    },
-    "p7-page2": {
-      "id": "p7-page2",
-      "type": "lab.html.Screen",
-      "title": "ET: Read page",
-      "content": "<div class=\"oet-reading\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">everything was strange. Between</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">the branches of the many roads</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">were green meadows and a few</span></div>",
-      "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "2",
-          "type": "number"
-        },
-        {
-          "name": "line_count",
-          "value": "3",
-          "type": "number"
-        },
-        {
-          "name": "page_text",
-          "value": "everything was strange. Between\nthe branches of the many roads\nwere green meadows and a few",
-          "type": "string"
-        }
-      ],
-      "responses": [
-        {
-          "label": "next",
-          "event": "keypress",
-          "target": "",
-          "filter": "Space"
-        }
-      ],
-      "messageHandlers": []
-    },
-    "p7-page3-fix": {
-      "id": "p7-page3-fix",
-      "type": "lab.html.Screen",
-      "title": "ET: Reading start",
-      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
-      "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "3",
-          "type": "number"
-        }
-      ],
-      "responses": [],
-      "messageHandlers": [],
-      "timeout": "700"
-    },
-    "p7-page3": {
-      "id": "p7-page3",
-      "type": "lab.html.Screen",
-      "title": "ET: Read page",
-      "content": "<div class=\"oet-reading\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">shrubs and trees, but she</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">couldn't see the farm-house</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">from which she had just come,</span></div>",
-      "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "3",
-          "type": "number"
-        },
-        {
-          "name": "line_count",
-          "value": "3",
-          "type": "number"
-        },
-        {
-          "name": "page_text",
-          "value": "shrubs and trees, but she\ncouldn't see the farm-house\nfrom which she had just come,",
-          "type": "string"
-        }
-      ],
-      "responses": [
-        {
-          "label": "next",
-          "event": "keypress",
-          "target": "",
-          "filter": "Space"
-        }
-      ],
-      "messageHandlers": []
-    },
-    "p7-page4-fix": {
-      "id": "p7-page4-fix",
-      "type": "lab.html.Screen",
-      "title": "ET: Reading start",
-      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
-      "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "4",
-          "type": "number"
-        }
-      ],
-      "responses": [],
-      "messageHandlers": [],
-      "timeout": "700"
-    },
-    "p7-page4": {
-      "id": "p7-page4",
-      "type": "lab.html.Screen",
-      "title": "ET: Read page",
-      "content": "<div class=\"oet-reading\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">or anything she had ever seen</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">before, except the shaggy man</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">and Toto.</span></div>",
-      "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "4",
-          "type": "number"
-        },
-        {
-          "name": "line_count",
-          "value": "3",
-          "type": "number"
-        },
-        {
-          "name": "page_text",
-          "value": "or anything she had ever seen\nbefore, except the shaggy man\nand Toto.",
-          "type": "string"
-        }
-      ],
-      "responses": [
-        {
-          "label": "next",
-          "event": "keypress",
-          "target": "",
-          "filter": "Space"
-        }
-      ],
-      "messageHandlers": []
     },
     "p7-question": {
       "id": "p7-question",
@@ -385,13 +196,7 @@
       "title": "Provo item 7",
       "children": [
         "p7-page1-fix",
-        "p7-page1",
-        "p7-page2-fix",
-        "p7-page2",
-        "p7-page3-fix",
-        "p7-page3",
-        "p7-page4-fix",
-        "p7-page4",
+        "p7-reader",
         "p7-question"
       ],
       "files": [],
@@ -421,149 +226,10 @@
       "title": "ET: Reading start",
       "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
       "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "1",
-          "type": "number"
-        }
-      ],
+      "parameters": [],
       "responses": [],
       "messageHandlers": [],
       "timeout": "700"
-    },
-    "p20-page1": {
-      "id": "p20-page1",
-      "type": "lab.html.Screen",
-      "title": "ET: Read page",
-      "content": "<div class=\"oet-reading\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">Buck did not like it, but he</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">bore up well to the work,</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">taking pride in it. It was a</span></div>",
-      "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "1",
-          "type": "number"
-        },
-        {
-          "name": "line_count",
-          "value": "3",
-          "type": "number"
-        },
-        {
-          "name": "page_text",
-          "value": "Buck did not like it, but he\nbore up well to the work,\ntaking pride in it. It was a",
-          "type": "string"
-        }
-      ],
-      "responses": [
-        {
-          "label": "next",
-          "event": "keypress",
-          "target": "",
-          "filter": "Space"
-        }
-      ],
-      "messageHandlers": []
-    },
-    "p20-page2-fix": {
-      "id": "p20-page2-fix",
-      "type": "lab.html.Screen",
-      "title": "ET: Reading start",
-      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
-      "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "2",
-          "type": "number"
-        }
-      ],
-      "responses": [],
-      "messageHandlers": [],
-      "timeout": "700"
-    },
-    "p20-page2": {
-      "id": "p20-page2",
-      "type": "lab.html.Screen",
-      "title": "ET: Read page",
-      "content": "<div class=\"oet-reading\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">monotonous life, operating with</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">machine-like regularity. One</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">day was very like another. At a</span></div>",
-      "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "2",
-          "type": "number"
-        },
-        {
-          "name": "line_count",
-          "value": "3",
-          "type": "number"
-        },
-        {
-          "name": "page_text",
-          "value": "monotonous life, operating with\nmachine-like regularity. One\nday was very like another. At a",
-          "type": "string"
-        }
-      ],
-      "responses": [
-        {
-          "label": "next",
-          "event": "keypress",
-          "target": "",
-          "filter": "Space"
-        }
-      ],
-      "messageHandlers": []
-    },
-    "p20-page3-fix": {
-      "id": "p20-page3-fix",
-      "type": "lab.html.Screen",
-      "title": "ET: Reading start",
-      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
-      "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "3",
-          "type": "number"
-        }
-      ],
-      "responses": [],
-      "messageHandlers": [],
-      "timeout": "700"
-    },
-    "p20-page3": {
-      "id": "p20-page3",
-      "type": "lab.html.Screen",
-      "title": "ET: Read page",
-      "content": "<div class=\"oet-reading\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">certain time each morning the</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">cooks turned out, fires were</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">built, and breakfast was eaten.</span></div>",
-      "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "3",
-          "type": "number"
-        },
-        {
-          "name": "line_count",
-          "value": "3",
-          "type": "number"
-        },
-        {
-          "name": "page_text",
-          "value": "certain time each morning the\ncooks turned out, fires were\nbuilt, and breakfast was eaten.",
-          "type": "string"
-        }
-      ],
-      "responses": [
-        {
-          "label": "next",
-          "event": "keypress",
-          "target": "",
-          "filter": "Space"
-        }
-      ],
-      "messageHandlers": []
     },
     "p20-question": {
       "id": "p20-question",
@@ -595,11 +261,7 @@
       "title": "Provo item 20",
       "children": [
         "p20-page1-fix",
-        "p20-page1",
-        "p20-page2-fix",
-        "p20-page2",
-        "p20-page3-fix",
-        "p20-page3",
+        "p20-reader",
         "p20-question"
       ],
       "files": [],
@@ -629,149 +291,10 @@
       "title": "ET: Reading start",
       "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
       "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "1",
-          "type": "number"
-        }
-      ],
+      "parameters": [],
       "responses": [],
       "messageHandlers": [],
       "timeout": "700"
-    },
-    "p37-page1": {
-      "id": "p37-page1",
-      "type": "lab.html.Screen",
-      "title": "ET: Read page",
-      "content": "<div class=\"oet-reading\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">John Thornton asked little of</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">man or nature. He was unafraid</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">of the wild. With a handful of</span></div>",
-      "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "1",
-          "type": "number"
-        },
-        {
-          "name": "line_count",
-          "value": "3",
-          "type": "number"
-        },
-        {
-          "name": "page_text",
-          "value": "John Thornton asked little of\nman or nature. He was unafraid\nof the wild. With a handful of",
-          "type": "string"
-        }
-      ],
-      "responses": [
-        {
-          "label": "next",
-          "event": "keypress",
-          "target": "",
-          "filter": "Space"
-        }
-      ],
-      "messageHandlers": []
-    },
-    "p37-page2-fix": {
-      "id": "p37-page2-fix",
-      "type": "lab.html.Screen",
-      "title": "ET: Reading start",
-      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
-      "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "2",
-          "type": "number"
-        }
-      ],
-      "responses": [],
-      "messageHandlers": [],
-      "timeout": "700"
-    },
-    "p37-page2": {
-      "id": "p37-page2",
-      "type": "lab.html.Screen",
-      "title": "ET: Read page",
-      "content": "<div class=\"oet-reading\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">salt and a rifle he could</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">plunge into the wilderness and</span></div>",
-      "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "2",
-          "type": "number"
-        },
-        {
-          "name": "line_count",
-          "value": "2",
-          "type": "number"
-        },
-        {
-          "name": "page_text",
-          "value": "salt and a rifle he could\nplunge into the wilderness and",
-          "type": "string"
-        }
-      ],
-      "responses": [
-        {
-          "label": "next",
-          "event": "keypress",
-          "target": "",
-          "filter": "Space"
-        }
-      ],
-      "messageHandlers": []
-    },
-    "p37-page3-fix": {
-      "id": "p37-page3-fix",
-      "type": "lab.html.Screen",
-      "title": "ET: Reading start",
-      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
-      "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "3",
-          "type": "number"
-        }
-      ],
-      "responses": [],
-      "messageHandlers": [],
-      "timeout": "700"
-    },
-    "p37-page3": {
-      "id": "p37-page3",
-      "type": "lab.html.Screen",
-      "title": "ET: Read page",
-      "content": "<div class=\"oet-reading\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">fare wherever he pleased and as</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">long as he pleased.</span></div>",
-      "files": [],
-      "parameters": [
-        {
-          "name": "page",
-          "value": "3",
-          "type": "number"
-        },
-        {
-          "name": "line_count",
-          "value": "2",
-          "type": "number"
-        },
-        {
-          "name": "page_text",
-          "value": "fare wherever he pleased and as\nlong as he pleased.",
-          "type": "string"
-        }
-      ],
-      "responses": [
-        {
-          "label": "next",
-          "event": "keypress",
-          "target": "",
-          "filter": "Space"
-        }
-      ],
-      "messageHandlers": []
     },
     "p37-question": {
       "id": "p37-question",
@@ -803,11 +326,7 @@
       "title": "Provo item 37",
       "children": [
         "p37-page1-fix",
-        "p37-page1",
-        "p37-page2-fix",
-        "p37-page2",
-        "p37-page3-fix",
-        "p37-page3",
+        "p37-reader",
         "p37-question"
       ],
       "files": [],
@@ -830,6 +349,39 @@
       ],
       "responses": [],
       "messageHandlers": []
+    },
+    "p7-reader": {
+      "id": "p7-reader",
+      "type": "lab.html.Screen",
+      "title": "OET: Reading passage",
+      "content": "<div data-oet-reader><div data-oet-page-mount></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">Dorothy didn't know. She looked</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">around her anxiously for some</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">familiar landmark; but</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">everything was strange. Between</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">the branches of the many roads</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">were green meadows and a few</span></div></template>\n<template data-oet-page=\"3\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">shrubs and trees, but she</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">couldn't see the farm-house</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">from which she had just come,</span></div></template>\n<template data-oet-page=\"4\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">or anything she had ever seen</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">before, except the shaggy man</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">and Toto.</span></div></template>\n</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row."
+    },
+    "p20-reader": {
+      "id": "p20-reader",
+      "type": "lab.html.Screen",
+      "title": "OET: Reading passage",
+      "content": "<div data-oet-reader><div data-oet-page-mount></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">Buck did not like it, but he</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">bore up well to the work,</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">taking pride in it. It was a</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">monotonous life, operating with</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">machine-like regularity. One</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">day was very like another. At a</span></div></template>\n<template data-oet-page=\"3\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">certain time each morning the</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">cooks turned out, fires were</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">built, and breakfast was eaten.</span></div></template>\n</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row."
+    },
+    "p37-reader": {
+      "id": "p37-reader",
+      "type": "lab.html.Screen",
+      "title": "OET: Reading passage",
+      "content": "<div data-oet-reader><div data-oet-page-mount></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">John Thornton asked little of</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">man or nature. He was unafraid</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">of the wild. With a handful of</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-2\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">salt and a rifle he could</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">plunge into the wilderness and</span></div></template>\n<template data-oet-page=\"3\"><div class=\"oet-reading oet-lines-2\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">fare wherever he pleased and as</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">long as he pleased.</span></div></template>\n</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row."
     }
   },
   "files": {
@@ -839,7 +391,7 @@
         "source": "library"
       },
       "style.css": {
-        "content": "data:text/css,body%20%7Bbackground%3A%23f4f6f8%3Bcolor%3A%23172033%3B%7D%20.oet-instruction%7Bposition%3Afixed%3Binset%3A0%3Bdisplay%3Agrid%3Bplace-items%3Acenter%3Btext-align%3Acenter%3Bpadding%3A5vw%3Bfont%3A24px%20system-ui%3B%7D%20.oet-instruction%3Ediv%7Bmax-width%3A900px%3B%7D%20.oet-cross%7Bposition%3Afixed%3Bleft%3A50%25%3Btop%3A50%25%3Btransform%3Atranslate(-50%25%2C-50%25)%3Bfont%3A700%2064px%20Arial%2Csans-serif%3Bcolor%3A%23172033%3B%7D%20.oet-reading%7Bposition%3Afixed%3Bleft%3A8vw%3Btop%3A23vh%3Bwidth%3A84vw%3Bfont-family%3A%22Courier%20New%22%2Cmonospace%3Bfont-size%3Amin(52px%2C4.35vw%2C8vh)%3Bfont-weight%3A400%3Bline-height%3A1.3%3Bcolor%3A%23172033%3B%7D%20.oet-reading-line%7Bdisplay%3Ablock%3Bwidth%3Amax-content%3Bwhite-space%3Apre%3Bmargin%3A0%200%20.8em%200%3B%7D%20.oet-read-fix%7Bposition%3Afixed%3Bleft%3A8vw%3Btop%3A23vh%3Bfont%3A700%20min(52px%2C4.35vw%2C8vh)%2F1.3%20%22Courier%20New%22%2Cmonospace%3B%7D",
+        "content": "data:text/css,body%20%7Bbackground%3A%23f4f6f8%3Bcolor%3A%23172033%3B%7D%20.oet-instruction%7Bposition%3Afixed%3Binset%3A0%3Bdisplay%3Agrid%3Bplace-items%3Acenter%3Btext-align%3Acenter%3Bpadding%3A5vw%3Bfont%3A24px%20system-ui%3B%7D%20.oet-instruction%3Ediv%7Bmax-width%3A900px%3B%7D%20.oet-cross%7Bposition%3Afixed%3Bleft%3A50%25%3Btop%3A50%25%3Btransform%3Atranslate(-50%25%2C-50%25)%3Bfont%3A700%2064px%20Arial%2Csans-serif%3Bcolor%3A%23172033%3B%7D%20.oet-reading%7Bposition%3Afixed%3Bleft%3A8vw%3Btop%3A0%3Bwidth%3A84vw%3Bheight%3A100vh%3Bfont-family%3A%22Courier%20New%22%2Cmonospace%3Bfont-size%3Amin(52px%2C4.35vw%2C8vh)%3Bfont-weight%3A400%3Bline-height%3A1.3%3Bcolor%3A%23172033%3B%7D%20.oet-reading-line%7Bposition%3Aabsolute%3Bleft%3A0%3Bdisplay%3Ablock%3Bwidth%3Amax-content%3Bwhite-space%3Apre%3Bmargin%3A0%3Btransform%3AtranslateY(-50%25)%3B%7D%20.oet-reading-line%3Anth-child(1)%7Btop%3A16.666667%25%3B%7D%20.oet-reading-line%3Anth-child(2)%7Btop%3A50%25%3B%7D%20.oet-reading-line%3Anth-child(3)%2C.oet-lines-2%20.oet-reading-line%3Anth-child(2)%7Btop%3A83.333333%25%3B%7D%20.oet-read-fix%7Bposition%3Afixed%3Bleft%3A8vw%3Btop%3A16.666667vh%3Btransform%3AtranslateY(-50%25)%3Bfont%3A700%20min(52px%2C4.35vw%2C8vh)%2F1.3%20%22Courier%20New%22%2Cmonospace%3B%7D",
         "source": "library"
       }
     },
