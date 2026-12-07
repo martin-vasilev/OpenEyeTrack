@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.4.15 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.4.16 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.4.15';
+export const ADAPTER_VERSION = '0.4.16';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -391,6 +391,14 @@ export class OpenEyeTrackLabAdapter {
     this.options = {sdkBase: DEFAULT_BASE, preset:'full', calibrationTargetProgress:'none', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, requireFullscreen:false, calibrationQualityGate:true, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'progressive', customCalibration:undefined, recordingProfile:'standard', compactData:true, gazeDecimalPlaces:-1, timingDiagnostics:options.recordingProfile==='diagnostic', ...options};
     prepareSampleExport([],this.options);
     if(!['none','shade'].includes(this.options.calibrationTargetProgress)) throw new Error('Invalid calibrationTargetProgress');
+    this.readingBreakConfig=options.readingBreak ? {...options.readingBreak} : null;
+    if(this.readingBreakConfig){
+      const b=this.readingBreakConfig;
+      if(!Number.isInteger(b.every)||b.every<1||!Number.isInteger(b.total)||b.total<=b.every||
+        !CALIBRATION_POINT_COUNTS.includes(b.points)||!CALIBRATION_RUN_COUNTS.includes(b.repetitions)||
+        !Number.isInteger(b.maxAttempts)||b.maxAttempts<1||b.maxAttempts>3)throw new Error('Invalid reading break configuration');
+    }
+    this.readingBreakEvents=[];this.inReadingBreak=false;this.incompleteReason=null;
     this.driftConfig=resolveDriftOptions(options.drift);
     this.headConfig=resolveHeadOptions(options.head);
     this.headEvents=[];
@@ -748,7 +756,7 @@ export class OpenEyeTrackLabAdapter {
   // Explicit candidate screen before a complete passage/trial/scene; count actual
   // visits after randomisation, not pages or low-level lab.js components.
   observeHead(frame) {
-    if(!this.recording||!this.headConfig.enabled||!this.headReference)return;
+    if(!this.recording||this.inReadingBreak||!this.headConfig.enabled||!this.headReference)return;
     const t=performance.now();
     if(frame.detectedFaces!==1||!frame.face||!frame.features){
       this.headCurrent=null;
@@ -834,6 +842,109 @@ export class OpenEyeTrackLabAdapter {
     if(this.recording)component.options.datastore.commit({sender:'ET: Head realignment',sender_type:'oet.HeadRealignment',oet_session_id:this.sessionId,oet_component_id:id,head_success:success,head_reason:reason,head_guide:cfg.guide,head_started:started,head_ended:event.ended,head_before:JSON.stringify(before),head_after:JSON.stringify(after),...context});
     return success;
   }
+  // Full-length reading pilot only: use the actual shuffled passage boundary,
+  // not item IDs. Keep the recorder and session intact across breaks.
+  async readingBreak(component,context) {
+    const cfg=this.readingBreakConfig;
+    if(!cfg||context.slot<=1||(context.slot-1)%cfg.every!==0)return true;
+    const completed=context.slot-1;
+    this.inReadingBreak=true;
+    const virtual={options:{title:'ET: Reading break',el:null}};
+    const breakId=this.sessionId+':'+(++this.counter);
+    const started=now();
+    let overlay=null,dispose=null;
+    const event={completedPassages:completed,nextItem:context.provo_item_id,started,attempts:[],accepted:false};
+    this.readingBreakEvents.push(event);
+    this.runtime.setTrial(breakId);this.marker(virtual,breakId,'run');this.marker(virtual,breakId,'show');
+    this.runtime.sendMessage('READING_BREAK_START '+completed);
+    try {
+      await new Promise((resolve,reject)=>{
+        overlay=node('div');
+        overlay.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#f4f6f8;color:#172033;display:grid;place-items:center;padding:20px;';
+        const panel=node('div');panel.style.cssText='max-width:680px;background:white;border:1px solid #dbe3e8;border-radius:16px;padding:26px;text-align:center;font:18px/1.5 system-ui;';
+        const title=node('h2','Time for a break');
+        const text=node('p',completed+' of '+cfg.total+' passages completed. Rest your eyes and stretch if needed. The camera remains active locally. When ready, return to your usual reading position. We will briefly recalibrate and check accuracy before continuing.');
+        const status=node('p','');status.setAttribute('role','status');
+        const button=node('button','Continue and recalibrate');button.style.cssText='padding:12px 18px;background:#172033;color:white;border:0;border-radius:9px;font:700 16px system-ui;cursor:pointer;';
+        const stop=node('button','End study');stop.style.cssText='margin-left:10px;padding:12px 18px;font:16px system-ui;cursor:pointer;';
+        dispose=()=>{overlay?.remove();this.readingDisposers.delete(dispose);};
+        this.readingDisposers.add(dispose);
+        button.onclick=async()=>{
+          button.disabled=true;stop.disabled=true;
+          try {
+            if(this.options.requireFullscreen) this.enteredFullscreen=await enterStudyFullscreen(document)||this.enteredFullscreen;
+            dispose();resolve();
+          }catch(error){status.textContent='Please enter fullscreen to continue: '+String(error);button.disabled=false;stop.disabled=false;}
+        };
+        stop.onclick=()=>{dispose();reject(new Error('Participant ended study during break'));};
+        panel.append(title,text,button,stop,status);overlay.append(panel);document.body.append(overlay);
+      });
+      event.breakEnded=now();
+      this.marker(virtual,breakId,'end');this.runtime.setTrial(null);
+      this.runtime.sendMessage('READING_BREAK_END '+completed);
+      for(let attempt=1;attempt<=cfg.maxAttempts;attempt++){
+        const id=this.sessionId+':'+(++this.counter);
+        const recal={options:{title:'ET: Break recalibration',el:null}};
+        this.runtime.setTrial(id);this.marker(recal,id,'run');this.marker(recal,id,'show');
+        this.runtime.sendMessage('BREAK_RECALIBRATION_START '+completed+' '+attempt);
+        const config=this.runtime.getCalibrationConfig();
+        // New full fit for the new head pose, not an offset or accumulation of old samples.
+        Object.assign(config,{points:cfg.points,repetitions:cfg.repetitions,adaptiveTargets:false,headPoseVariation:false,headPoseCount:1});
+        config.smoothPursuit={...config.smoothPursuit,enabled:false};
+        const before=geometry();let changed=!!document.hidden,result=null,verdict,after;
+        const invalidate=()=>{changed=true;};
+        window.addEventListener('resize',invalidate);
+        document.addEventListener('fullscreenchange',invalidate);
+        document.addEventListener('visibilitychange',invalidate);
+        try{
+          result=await this.runtime.runSetupProcedure({ui:'default',config});
+          after=geometry();changed ||= JSON.stringify(before)!==JSON.stringify(after);
+          verdict=decideCalibration(result,config,this.options,changed,this.runtime.hasCalibration());
+          if(this.options.requireFullscreen&&document.fullscreenElement!==document.documentElement){verdict.accepted=false;verdict.blockingIssues.push('Fullscreen is required');}
+          if(this.headConfig.enabled&&verdict.accepted){
+            const ref=this.runtime.getCalibrationFaceReference?.();
+            if(!ref||!result.calibration?.headPoseReference||ref.calibrationId!==result.calibration.id){verdict.accepted=false;verdict.blockingIssues.push('No usable calibration face reference');}
+            else{this.headMesh=ref.face;this.headReference=result.calibration.headPoseReference;this.headReferenceDistance=ref.distance;}
+          }
+        }catch(error){after=geometry();verdict={passed:false,accepted:false,blockingIssues:[String(error)]};}
+        finally{
+          window.removeEventListener('resize',invalidate);
+          document.removeEventListener('fullscreenchange',invalidate);
+          document.removeEventListener('visibilitychange',invalidate);
+          this.marker(recal,id,'end');this.runtime.setTrial(null);
+          this.runtime.sendMessage('BREAK_RECALIBRATION_END '+completed+' '+attempt);
+        }
+        event.attempts.push({attempt,config,before,after,changed,result,...verdict});
+        component.options.datastore.commit({sender:'ET: Break recalibration',sender_type:'oet.BreakRecalibration',oet_session_id:this.sessionId,oet_component_id:id,completed_passages:completed,attempt,accepted:verdict.accepted,calibration_id:result?.calibration?.id??null,validation_mean_px:result?.validation?.meanPx??null,issues:JSON.stringify(verdict.blockingIssues)});
+        if(verdict.accepted){
+          this.acceptedGeometry=after;
+          this.headCurrent=null;this.headMonitor={pending:false,badSince:null,goodSince:null,lastTime:null};
+          event.accepted=true;event.ended=now();
+          return true;
+        }
+        if(attempt<cfg.maxAttempts){
+          // No hidden automatic continuation after participant cancellation.
+          if(verdict.blockingIssues.some(s=>/cancelled/i.test(s)))break;
+          if(this.options.requireFullscreen&&document.fullscreenElement!==document.documentElement)break;
+        }
+      }
+      throw new Error('Recalibration did not meet the study requirements');
+    }catch(error){
+      event.error=String(error);event.ended=now();
+      if(!event.breakEnded){this.marker(virtual,breakId,'end');this.runtime.setTrial(null);}
+      this.incompleteReason=String(error);
+      // Preserve the previous blocks in the datastore; do not reset the recorder
+      // or advance into trials with an unaccepted calibration.
+      try{await this.finish(component.options.datastore);}
+      catch(saveError){console.error('Could not finalise partial data',saveError);this.close();}
+      const notice=node('div','The study has stopped: '+String(error)+'. Please contact the researcher using the study platform. Do not restart unless instructed.');
+      notice.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#f4f6f8;color:#172033;display:grid;place-items:center;text-align:center;padding:40px;font:18px system-ui;';
+      document.body.append(notice);
+      return false;
+    }finally{
+      dispose?.();this.inReadingBreak=false;
+    }
+  }
   attachDriftCheck(component) {
     component.on('show',async ()=>{
       if(!this.recording)return;
@@ -842,6 +953,7 @@ export class OpenEyeTrackLabAdapter {
       const p=component.parameters??{};
       const context={slot,provo_item_id:p.provo_item_id??null,trial_id:p.trial_id??null,
         phase:p.phase??null,condition:p.condition??null,scene_id:p.scene_id??p.image_id??p.scene??null};
+      if(this.readingBreakConfig && !await this.readingBreak(component,context))return;
       const realigned=await this.realignHead(component,context);
       if(!this.recording)return;
       const forced=realigned&&this.headConfig.driftAfter;
@@ -1022,7 +1134,7 @@ export class OpenEyeTrackLabAdapter {
       const samples = this.runtime.getRecordingData();
       const messages = this.runtime.getMessages();
       const sampleExport=prepareSampleExport(samples,this.options);
-      const metadata = {adapterVersion:ADAPTER_VERSION,headSettings:this.headConfig,headEvents:this.headEvents,headReferenceDistance:this.headReferenceDistance??null,driftSettings:this.driftConfig,driftSlots:this.driftSlot,driftChecks:this.driftCounter,fullscreenRequired:this.options.requireFullscreen,fullscreenEnteredByStudy:this.enteredFullscreen,sampleSchema:sampleExport.schema,recordingSettings:{recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
+      const metadata = {adapterVersion:ADAPTER_VERSION,readingBreakSettings:this.readingBreakConfig,readingBreakEvents:this.readingBreakEvents,incompleteReason:this.incompleteReason,headSettings:this.headConfig,headEvents:this.headEvents,headReferenceDistance:this.headReferenceDistance??null,driftSettings:this.driftConfig,driftSlots:this.driftSlot,driftChecks:this.driftCounter,fullscreenRequired:this.options.requireFullscreen,fullscreenEnteredByStudy:this.enteredFullscreen,sampleSchema:sampleExport.schema,recordingSettings:{recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
       this.result = {metadata,samples,messages,markers:this.markers};
       // Commit before root completion, so native lab.js transmit / JATOS
       // export sees gaze records in the same data array as behavioural rows.
@@ -1037,7 +1149,7 @@ export class OpenEyeTrackLabAdapter {
       for (const [kind,items] of [['messages',messages],['markers',this.markers]]) {
         for (let i=0;i<items.length;i+=this.options.chunkSize) commit(kind,i/this.options.chunkSize,items.slice(i,i+this.options.chunkSize));
       }
-      commit('summary',0,{sampleCount:samples.length,messageCount:messages.length,markerCount:this.markers.length,componentCount:this.counter,complete:samples.length>0});
+      commit('summary',0,{sampleCount:samples.length,messageCount:messages.length,markerCount:this.markers.length,componentCount:this.counter,complete:samples.length>0&&!this.incompleteReason});
       if (!samples.length) console.error('OpenEyeTrack recorded no gaze samples');
       return this.result;
     } finally {
