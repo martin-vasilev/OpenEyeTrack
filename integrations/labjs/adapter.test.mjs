@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {OpenEyeTrackLabAdapter,DRIFT_LAYOUTS,resolveDriftOptions,shouldRunDrift,summarizeDriftTarget,enterStudyFullscreen,readingLineBands,readingTokens,readingWordCount,collectReadingWords,prepareSampleExport,decodeSampleChunk,evaluateCalibration,decideCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
+import {OpenEyeTrackLabAdapter,createDriftTarget,DRIFT_LAYOUTS,resolveDriftOptions,shouldRunDrift,summarizeDriftTarget,enterStudyFullscreen,readingLineBands,readingTokens,readingWordCount,collectReadingWords,prepareSampleExport,decodeSampleChunk,evaluateCalibration,decideCalibration,resolveCalibrationProtocol,calibrationProtocolForAttempt,CALIBRATION_POINT_COUNTS,CALIBRATION_RUN_COUNTS} from './adapter.mjs';
 
 const study = JSON.parse(readFileSync(new URL('./openeyetrack-example.study.json',import.meta.url),'utf8'));
 const AsyncFunction = Object.getPrototypeOf(async function(){}).constructor;
@@ -445,12 +445,12 @@ try{
   const rows=[];
   globalThis.performance={timeOrigin:1700000000000,now:()=>tick};
   globalThis.setTimeout=(fn,ms)=>{tick+=ms;fn();return 1;};
-  const mockNode=()=>({style:{},children:[],attrs:{},append(...xs){this.children.push(...xs);},remove(){},setAttribute(k,v){this.attrs[k]=v;},querySelector(s){return s==='[data-oet-target]'?this.children.find(x=>Object.hasOwn(x.attrs,'data-oet-target'))??null:null;},getBoundingClientRect(){return {left:innerWidth*parseFloat(this.style.left)/100-9,top:innerHeight*parseFloat(this.style.top)/100-9,width:18,height:18};}});
+  const mockNode=()=>({style:{},children:[],attrs:{},append(...xs){this.children.push(...xs);},remove(){},setAttribute(k,v){this.attrs[k]=v;},querySelector(s){return s==='[data-oet-target]'?this.children.find(x=>Object.hasOwn(x.attrs,'data-oet-target'))??null:null;},getBoundingClientRect(){const width=parseFloat(this.style.width),height=parseFloat(this.style.height);return {left:innerWidth*parseFloat(this.style.left)/100-width/2,top:innerHeight*parseFloat(this.style.top)/100-height/2,width,height};}});
   globalThis.document={body:mockNode(),createElement:mockNode,querySelector:()=>null,addEventListener(){},removeEventListener(){},hidden:false,fullscreenElement:null};
   globalThis.window={addEventListener(){},removeEventListener(){}};
   const d=new OpenEyeTrackLabAdapter({drift:{enabled:true,layout:'horizontal3',every:2,settleMs:40,sampleMs:200,minValidSamples:3}});
   d.recording=true;d.acceptedGeometry={width:innerWidth,height:innerHeight,dpr:devicePixelRatio,fullscreen:false};
-  d.runtime={setTrial(id){trial=id;},sendMessage(){},stopRecording(){stops++;},getLastSample(){const t=Math.floor(tick/32)*32;return {frameId:Math.floor(tick/32),timestamp:performance.timeOrigin+t,trial,gazeX:innerWidth/2,gazeY:innerHeight/2,calibrationId:'C1'};}};
+  d.runtime={getCalibrationConfig:()=>({target:{sizePx:34,shape:'bullseye',color:'#172033'}}),setTrial(id){trial=id;},sendMessage(){},stopRecording(){stops++;},getLastSample(){const t=Math.floor(tick/32)*32;return {frameId:Math.floor(tick/32),timestamp:performance.timeOrigin+t,trial,gazeX:innerWidth/2,gazeY:innerHeight/2,calibrationId:'C1'};}};
   const make=()=>{const c=mk('OET: Drift check');c.options.datastore={commit:r=>rows.push(r)};c.parameters={provo_item_id:7};c.end=async()=>{ended++;await c.emit('end');};return c;};
   const slots=[make(),make(),make()];
   d.attach(mk('root',slots));
@@ -458,6 +458,19 @@ try{
   assert.equal(ended,3);
   assert.deepEqual(slots.map(c=>c.data.oet_drift_performed),[true,false,true]);
   assert.equal(rows.length,6);
+  assert.ok(rows.every(r=>r.target_size_px===34&&r.target_width_px===34&&r.target_height_px===34&&r.target_shape==='bullseye'));
+  assert.ok(d.markers.filter(m=>m.phase==='show').every(m=>m.target.width===34&&m.drift.targetAppearance.sizePx===34));
+  const bullseye=createDriftTarget({sizePx:34,shape:'bullseye',color:'#172033'});
+  assert.equal(bullseye.style.width,'34px');
+  assert.equal(bullseye.style.border,'3px solid #172033');
+  assert.equal(bullseye.style.background,'white');
+  assert.equal(bullseye.children[0].style.width,'22%');
+  const custom=createDriftTarget({sizePx:42,shape:'circle',color:'#000'});
+  assert.equal(custom.style.width,'42px');
+  assert.equal(custom.style.border,'3px solid #000');
+  assert.equal(custom.children.length,0);
+  assert.equal(parseFloat(createDriftTarget({sizePx:40,shape:'dot',color:'#000'}).style.width),18);
+  assert.equal(createDriftTarget({sizePx:34,shape:'cross',color:'#000'}).children.length,2);
   assert.deepEqual(rows.map(r=>r.drift_slot),[1,1,1,3,3,3]);
   assert.deepEqual(rows.slice(0,3).map(r=>r.target_x_norm),[.5,.2,.8]);
   assert.ok(rows.every(r=>r.validSamples>=3&&r.provo_item_id===7));
