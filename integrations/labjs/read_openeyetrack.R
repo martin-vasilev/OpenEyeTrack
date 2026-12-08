@@ -53,7 +53,8 @@ read_openeyetrack <- function(path) {
     flatten <- function(kind) unlist(records[[kind]], recursive = FALSE, use.names = FALSE)
     session <- list(metadata = meta, samples = samples_df, sample_rows = samples,
                     behavior = d[!is_record, , drop = FALSE], records = records,
-                    markers = flatten("markers"), messages = flatten("messages"))
+                    markers = flatten("markers"), messages = flatten("messages"),
+                    blinks = flatten("blinks"))
     result <- c(result, setNames(list(session), id))
   }
   result
