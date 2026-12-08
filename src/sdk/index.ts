@@ -78,3 +78,6 @@ export { formatDotDuration } from "./DefaultSetupUI";
 
 export { EarBlinkDetector, computeEyeAspectRatios, BLINK_SETTINGS } from "../qc/EarBlinkDetector";
 export type { BlinkEvent, BlinkObservation, BlinkState } from "../qc/EarBlinkDetector";
+
+export { RECORDING_SCHEMA_VERSION, STANDARD_RECORDING_FIELDS, RESEARCH_RECORDING_FIELDS } from "../core/RecordingMode";
+export type { OpenEyeTrackMode, OpenEyeTrackRecordingProfile, OpenEyeTrackRecordingOptions } from "../core/RecordingMode";

@@ -241,7 +241,7 @@ const changedExport=prepareSampleExport(changedSamples,{recordingProfile:'diagno
 assert.ok(!Object.hasOwn(changedExport.schema.constants,'calibrationPoints'));
 assert.deepEqual(decodeSampleChunk(changedExport.encode(changedSamples),changedExport.schema.constants),changedSamples);
 const standard=prepareSampleExport(exampleSamples);
-assert.ok(standard.schema.omittedFields.includes('headX'));
+assert.ok(standard.schema.columns.includes('headX'));
 assert.ok(standard.schema.omittedFields.includes('pipelineTotalMs'));
 assert.ok(standard.schema.columns.includes('timestamp'));
 const extended=prepareSampleExport(exampleSamples,{recordingProfile:'extended'});
@@ -842,3 +842,9 @@ assert.throws(()=>new OpenEyeTrackLabAdapter({blinkDetection:'false'}),/blinkDet
 assert.equal(fullPilot.components['5'].parameters.find(p=>p.name==='blinkDetection').value,'true');
 assert.ok(fullPilot.components.root.messageHandlers[0].code.includes('blinkDetection: calibration.blinkDetection'));
 console.log('EAR standard-profile export, separate event chunks and opt-out checks passed.');
+
+assert.equal(new OpenEyeTrackLabAdapter().options.operatingMode,'normal');
+assert.equal(new OpenEyeTrackLabAdapter({recordingProfile:'diagnostic'}).options.operatingMode,'dev');
+assert.throws(()=>new OpenEyeTrackLabAdapter({operatingMode:'normal',recordingProfile:'diagnostic'}),/requires dev/);
+const modeSelection=prepareSampleExport([{timestamp:1,validationId:1,elgSequenceId:2,elgAcquisitionTimestampMs:0,elgProcessedTimestampMs:1,headX:.5,pupilLeft:.01}]);
+for(const key of ['validationId','elgSequenceId','elgAcquisitionTimestampMs','elgProcessedTimestampMs','headX','pupilLeft'])assert.ok(modeSelection.schema.columns.includes(key));

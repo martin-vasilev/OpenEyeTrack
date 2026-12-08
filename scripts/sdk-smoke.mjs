@@ -1,5 +1,6 @@
 import {
   OPEN_EYE_TRACK_API_VERSION,
+  STANDARD_RECORDING_FIELDS, RESEARCH_RECORDING_FIELDS, RECORDING_SCHEMA_VERSION,
   OpenEyeTrackRuntime,
   EarBlinkDetector,
   computeEyeAspectRatios,
@@ -164,3 +165,18 @@ observe(.1);observe(null,null);if(detector.getEvents()[5].reason!=="missing_or_m
 observe(.3);observe(.1);detector.stopRecording();
 if(detector.getEvents()[6].reason!=="recording_end")throw Error("Recording-end censoring failed");
 console.log("EAR geometry, baseline, duplicate suppression, closure states and censored event tests passed.");
+
+const schemaTracker=createOpenEyeTrack({});
+schemaTracker.startRecording();
+schemaTracker.captureSample(1,1);
+const normalSamples=schemaTracker.stopRecording();
+if(normalSamples.length!==1 || JSON.stringify(Object.keys(normalSamples[0]))!==JSON.stringify(STANDARD_RECORDING_FIELDS) || STANDARD_RECORDING_FIELDS.length!==31 || RESEARCH_RECORDING_FIELDS.length!==8 || RECORDING_SCHEMA_VERSION!==2) throw new Error("Normal recording schema mismatch");
+console.log("Normal recording schema passed.");
+
+const profiles=createOpenEyeTrack({});
+for(const [mode,profile,n] of [["normal","research",39],["dev","extended",83]]){
+  profiles.setRecordingOptions(mode,profile);profiles.startRecording();profiles.captureSample(1,1);const sample=profiles.stopRecording()[0];
+  if(Object.keys(sample).length!==n || !Object.hasOwn(sample,"elgAcquisitionTimestampMs") || (mode==="normal"&&Object.hasOwn(sample,"pipelineTotalMs")))throw Error("Recording profile mismatch "+profile);
+}
+profiles.setRecordingOptions("normal","standard");profiles.setBlinkObservation({eyeAspectRatioLeft:.3,eyeAspectRatioRight:.3,blink:false,blinkState:"open",blinkId:null,blinkObservationId:1,blinkObservationTimestampMs:performance.timeOrigin+1});profiles.startRecording();profiles.captureSample(1,1);const blinkSample=profiles.stopRecording()[0];if(Object.keys(blinkSample).length!==39||blinkSample.blinkState!=="open")throw Error("Blink fields or timestamp lost");
+console.log("Research, development and optional blink recording schemas passed.");
