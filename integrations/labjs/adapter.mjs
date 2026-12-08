@@ -1,8 +1,8 @@
 /**
- * OpenEyeTrack lab.js adapter, preview 0.4.17 (lab.js 20.2.4 / Experiment API v1).
+ * OpenEyeTrack lab.js adapter, preview 0.4.18 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.4.17';
+export const ADAPTER_VERSION = '0.4.18';
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -39,6 +39,7 @@ export const RECORDING_PROFILES = Object.freeze(['standard','extended','diagnost
 const STANDARD_FIELDS = new Set([
   'timestamp','mediaTimestampMs','frameId','gazeXRaw','gazeYRaw','gazeX','gazeY',
   'gazeConfidence','gazeOutlier','gazeRawDeviationPx','eyeConfidence',
+  'eyeAspectRatioLeft','eyeAspectRatioRight','blink','blinkState','blinkId','blinkObservationId','blinkObservationTimestampMs','blinkObservationAgeMs',
   'headPoseDistanceFromCalibration','trial','event','calibrationRun','calibrationId'
 ]);
 const EXTENDED_FIELDS = new Set([...STANDARD_FIELDS,
@@ -388,8 +389,9 @@ export function headGuideHint(pose,config){
 }
 export class OpenEyeTrackLabAdapter {
   constructor(options = {}) {
-    this.options = {sdkBase: DEFAULT_BASE, preset:'full', calibrationTargetProgress:'none', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, requireFullscreen:false, calibrationQualityGate:true, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'progressive', customCalibration:undefined, recordingProfile:'standard', compactData:true, gazeDecimalPlaces:-1, timingDiagnostics:options.recordingProfile==='diagnostic', ...options};
+    this.options = {sdkBase: DEFAULT_BASE, preset:'full', blinkDetection:true, calibrationTargetProgress:'none', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, requireFullscreen:false, calibrationQualityGate:true, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'progressive', customCalibration:undefined, recordingProfile:'standard', compactData:true, gazeDecimalPlaces:-1, timingDiagnostics:options.recordingProfile==='diagnostic', ...options};
     prepareSampleExport([],this.options);
+    if(typeof this.options.blinkDetection!=='boolean')throw Error('blinkDetection must be Boolean');
     if(!['none','shade'].includes(this.options.calibrationTargetProgress)) throw new Error('Invalid calibrationTargetProgress');
     this.readingBreakConfig=options.readingBreak ? {...options.readingBreak} : null;
     if(this.readingBreakConfig){
@@ -479,7 +481,7 @@ export class OpenEyeTrackLabAdapter {
     video.autoplay = true; video.muted = true; video.playsInline = true;
     video.style.cssText = 'position:fixed;left:-10000px;top:0;width:240px;height:180px;pointer-events:none;';
     document.body.append(video);
-    this.runtime = new sdk.OpenEyeTrackRuntime({video,assetBaseUrl:base.href,assets,recordDiagnostics:this.options.recordingProfile==='diagnostic',retainCalibrationFaceReference:this.headConfig.enabled,onFrame:this.headConfig.enabled?frame=>this.observeHead(frame):undefined});
+    this.runtime = new sdk.OpenEyeTrackRuntime({video,assetBaseUrl:base.href,assets,blinkDetection:this.options.blinkDetection,recordDiagnostics:this.options.recordingProfile==='diagnostic',retainCalibrationFaceReference:this.headConfig.enabled,onFrame:this.headConfig.enabled?frame=>this.observeHead(frame):undefined});
     window.addEventListener('pagehide',this.pagehide);
   }
   async setup() {
@@ -1185,8 +1187,10 @@ export class OpenEyeTrackLabAdapter {
       const samples = this.runtime.getRecordingData();
       const messages = this.runtime.getMessages();
       const sampleExport=prepareSampleExport(samples,this.options);
-      const metadata = {adapterVersion:ADAPTER_VERSION,prolificId:this.prolificId,readingBreakSettings:this.readingBreakConfig,readingBreakEvents:this.readingBreakEvents,incompleteReason:this.incompleteReason,headSettings:this.headConfig,headEvents:this.headEvents,headReferenceDistance:this.headReferenceDistance??null,driftSettings:this.driftConfig,driftSlots:this.driftSlot,driftChecks:this.driftCounter,fullscreenRequired:this.options.requireFullscreen,fullscreenEnteredByStudy:this.enteredFullscreen,sampleSchema:sampleExport.schema,recordingSettings:{recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
-      this.result = {metadata,samples,messages,markers:this.markers};
+      const blinkEvents=this.runtime.getBlinkEvents?.()??[];
+      const blinkSettings=this.runtime.getBlinkSettings?.()??null;
+      const metadata = {adapterVersion:ADAPTER_VERSION,blinkSettings,prolificId:this.prolificId,readingBreakSettings:this.readingBreakConfig,readingBreakEvents:this.readingBreakEvents,incompleteReason:this.incompleteReason,headSettings:this.headConfig,headEvents:this.headEvents,headReferenceDistance:this.headReferenceDistance??null,driftSettings:this.driftConfig,driftSlots:this.driftSlot,driftChecks:this.driftCounter,fullscreenRequired:this.options.requireFullscreen,fullscreenEnteredByStudy:this.enteredFullscreen,sampleSchema:sampleExport.schema,recordingSettings:{recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
+      this.result = {metadata,samples,messages,markers:this.markers,blinkEvents};
       // Commit before root completion, so native lab.js transmit / JATOS
       // export sees gaze records in the same data array as behavioural rows.
       const commit = (kind, index, payload) => store.commit({oet_record_type:kind,oet_session_id:this.sessionId,oet_chunk_index:index,oet_payload:JSON.stringify(payload)});
@@ -1197,10 +1201,10 @@ export class OpenEyeTrackLabAdapter {
         for(let i=0;i<items.length;i+=this.options.chunkSize) commit('timing_'+key,i/this.options.chunkSize,items.slice(i,i+this.options.chunkSize));
       }
       for (let i=0;i<samples.length;i+=this.options.chunkSize) commit('samples',i/this.options.chunkSize,sampleExport.encode(samples.slice(i,i+this.options.chunkSize)));
-      for (const [kind,items] of [['messages',messages],['markers',this.markers]]) {
+      for (const [kind,items] of [['messages',messages],['markers',this.markers],['blinks',blinkEvents]]) {
         for (let i=0;i<items.length;i+=this.options.chunkSize) commit(kind,i/this.options.chunkSize,items.slice(i,i+this.options.chunkSize));
       }
-      commit('summary',0,{sampleCount:samples.length,messageCount:messages.length,markerCount:this.markers.length,componentCount:this.counter,complete:samples.length>0&&!this.incompleteReason});
+      commit('summary',0,{sampleCount:samples.length,messageCount:messages.length,markerCount:this.markers.length,blinkEventCount:blinkEvents.length,componentCount:this.counter,complete:samples.length>0&&!this.incompleteReason});
       if (!samples.length) console.error('OpenEyeTrack recorded no gaze samples');
       return this.result;
     } finally {
