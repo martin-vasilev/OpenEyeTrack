@@ -98,7 +98,7 @@ console.log("OpenEyeTrack head-position guidance criteria passed.");
 
 const prepMarkup=calibrationPreparationMarkup();
 if ((prepMarkup.match(/<svg /g) || []).length !== 6 || (prepMarkup.match(/<article class="oet-prep-card">/g) || []).length !== 6) throw new Error("Expected six illustrated preparation tips.");
-if (/<img\\b|<image\\b|url\\(/.test(prepMarkup)) throw new Error("Preparation illustrations must be self-contained.");
+if (/<img\b|<image\b|url\(/.test(prepMarkup)) throw new Error("Preparation illustrations must be self-contained.");
 if (!prepMarkup.includes("If needed, keep them on") || !prepMarkup.includes("until it moves")) throw new Error("Preparation accessibility or fixation guidance missing.");
 console.log("SDK calibration preparation guide passed.");
 
