@@ -44,11 +44,12 @@ globalThis.window={crossOriginIsolated:false,removeEventListener(){}};
 globalThis.innerWidth=1272;globalThis.innerHeight=681;globalThis.devicePixelRatio=1;
 const adapter = new OpenEyeTrackLabAdapter({chunkSize:2,timingDiagnostics:false});
 const events=[], records=[];
-const samples=[{timestamp:1},{timestamp:2},{timestamp:3}];
+const samples=[{timestamp:1,eyeAspectRatioLeft:.3,eyeAspectRatioRight:.29,blink:false,blinkState:'open',blinkId:null,blinkObservationId:1,blinkObservationTimestampMs:1,blinkObservationAgeMs:0},{timestamp:2},{timestamp:3}];
+const blinkEvents=[{id:1,type:'blink_candidate',onsetMs:100,offsetMs:240,durationMs:140,closedObservations:2}];
 adapter.runtime={
   hasCalibration:()=>true, clearMessages(){events.length=0;}, setRecordingState(){},
   sendMessage(message){events.push({message});}, setTrial(id){this.trial=id;},
-  stopRecording(){}, async drain(){}, getRecordingData:()=>samples, getMessages:()=>events, close(){}
+  stopRecording(){}, async drain(){}, getRecordingData:()=>samples, getMessages:()=>events, getBlinkEvents:()=>blinkEvents,getBlinkSettings:()=>({baselineReady:true,baselineLeft:.3}),close(){}
 };
 adapter.sdk={summarizeRecordingBenchmark:()=>({effectiveHz:29})};
 const a=mk('ET: Target'), b=mk('ET: Target'), skip=mk('Instructions');
@@ -64,6 +65,11 @@ await adapter.finish({commit:r=>records.push(r)});
 assert.equal(records.filter(r=>r.oet_record_type==='samples').length,2);
 const exportedMeta=JSON.parse(records.find(r=>r.oet_record_type==='metadata').oet_payload);
 assert.equal(exportedMeta.sampleSchema.version,2);
+assert.equal(exportedMeta.blinkSettings.baselineReady,true);
+assert.deepEqual(JSON.parse(records.find(r=>r.oet_record_type==='blinks').oet_payload),blinkEvents);
+assert.ok(exportedMeta.sampleSchema.columns.includes('eyeAspectRatioLeft'));
+assert.ok(exportedMeta.sampleSchema.columns.includes('blinkObservationTimestampMs'));
+assert.equal(JSON.parse(records.at(-1).oet_payload).blinkEventCount,1);
 assert.equal(exportedMeta.sampleSchema.format,'table');
 assert.deepEqual(records.filter(r=>r.oet_record_type==='samples').flatMap(r=>decodeSampleChunk(JSON.parse(r.oet_payload),exportedMeta.sampleSchema.constants)),samples);
 assert.equal(exportedMeta.recordingSettings.timingDiagnostics,false);
@@ -644,7 +650,7 @@ try{
   empty.loadSdk=async()=>({calibrationPreparationMarkup:()=>''});
   await assert.rejects(()=>empty.preloadPreparation(),/Preparation guide is empty/);
 }finally{Object.assign(globalThis,savedPrepGlobals);}
-for(const s of [study,reading,pro,scene])assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('adapter.mjs?v=0.4.15'));
+for(const s of [study,reading,pro,scene])assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('adapter.mjs?v=0.4.18'));
 console.log('Early shared preparation preload, atomic guide mounting, camera consent ordering and retry guards passed.');
 
 assert.equal(new OpenEyeTrackLabAdapter().options.calibrationTargetProgress,'none');
@@ -691,7 +697,7 @@ assert.equal(archiveText.join(' ').split(/\s+/).length,2745);
 assert.equal(totalPages,213);
 assert.equal(yesCount,27);
 assert.equal(fullPilot.components['5'].parameters.find(p=>p.name==='breakEveryPassages').value,'11');
-assert.ok(fullPilot.components.root.messageHandlers[0].code.includes('adapter.mjs?v=0.4.17'));
+assert.ok(fullPilot.components.root.messageHandlers[0].code.includes('adapter.mjs?v=0.4.18'));
 const blockOptions={every:11,total:55,points:9,repetitions:1,maxAttempts:2};
 assert.throws(()=>new OpenEyeTrackLabAdapter({readingBreak:{...blockOptions,every:0}}),/Invalid reading break/);
 assert.equal(new OpenEyeTrackLabAdapter().readingBreakConfig,null);
@@ -829,3 +835,10 @@ try {
   }
 }finally{Object.assign(globalThis,savedPracticeGlobals);}
 console.log('Guided navigation, separate practice numbering, and confirmed Prolific ID checks passed.');
+
+assert.equal(new OpenEyeTrackLabAdapter().options.blinkDetection,true);
+assert.equal(new OpenEyeTrackLabAdapter({blinkDetection:false}).options.blinkDetection,false);
+assert.throws(()=>new OpenEyeTrackLabAdapter({blinkDetection:'false'}),/blinkDetection/);
+assert.equal(fullPilot.components['5'].parameters.find(p=>p.name==='blinkDetection').value,'true');
+assert.ok(fullPilot.components.root.messageHandlers[0].code.includes('blinkDetection: calibration.blinkDetection'));
+console.log('EAR standard-profile export, separate event chunks and opt-out checks passed.');
