@@ -1,6 +1,9 @@
 import {
   OPEN_EYE_TRACK_API_VERSION,
   OpenEyeTrackRuntime,
+  EarBlinkDetector,
+  computeEyeAspectRatios,
+  BLINK_SETTINGS,
   createOpenEyeTrack,
   defaultCalibrationConfig,
   targetProgressFill,
@@ -50,7 +53,7 @@ const runtimeMethods = [
   "startRecording","stopRecording","setRecordingState","isRecordingEnabled","checkRecording",
   "setTrial","sendMessage","message","mark",
   "getLastGazePosition","getPosition","getLastSample","newestFloatSample",
-  "getRecordingData","getMessages","onGaze"
+  "getRecordingData","getMessages","onGaze","getBlinkEvents","getBlinkSettings"
 ];
 
 for (const method of runtimeMethods) {
@@ -121,3 +124,43 @@ try {
   }
 } finally { Math.random = savedRandom; }
 console.log("Randomised validation target order, fixed grid coverage and fresh copies passed.");
+
+// Deterministic EAR tests: camera-pixel aspect correction, participant baseline,
+// fresh observations only, hysteresis, event classification and censored gaps.
+const faceForEar=Array.from({length:478},()=>({x:0,y:0}));
+for(const [a,b,c,d,e,f] of [[362,263,385,380,387,373],[33,133,160,144,158,153]]){
+  faceForEar[a]={x:.1,y:.2};faceForEar[b]={x:.2,y:.2};
+  faceForEar[c]={x:.13,y:.18};faceForEar[d]={x:.13,y:.22};
+  faceForEar[e]={x:.17,y:.18};faceForEar[f]={x:.17,y:.22};
+}
+const ears=computeEyeAspectRatios(faceForEar,640,480);
+if(ears.some(v=>Math.abs(v-.3)>1e-9))throw Error("EAR aspect-ratio correction failed");
+if(computeEyeAspectRatios([],640,480).some(v=>v!==null))throw Error("Missing landmarks not rejected");
+const detector=new EarBlinkDetector();
+let eyeId=0,eyeTime=0;
+const observe=(l,r=l,dt=70)=>{eyeTime+=dt;return detector.observe(++eyeId,eyeTime,l,r,"trial");};
+for(let i=0;i<BLINK_SETTINGS.baselineObservations;i++)observe(.30);
+if(!detector.getSettings().baselineReady||detector.getSettings().baselineLeft!==.3)throw Error("EAR baseline failed");
+detector.startRecording();
+if(observe(.3).blinkState!=="open"||observe(.1,.3).blinkState!=="partial")throw Error("Open/partial state failed");
+observe(.3);const first=observe(.1);
+if(first.blink!==true||first.blinkId!==1)throw Error("EAR closure not flagged");
+detector.observe(eyeId,eyeTime,.1,.1,"trial"); // repeated cached result must not increase count
+observe(.2); // hysteresis holds closure
+observe(.3);
+const brief=detector.getEvents()[0];
+if(brief.type!=="brief_closure"||brief.closedObservations!==1||brief.durationMs!==140)throw Error("Single closure misclassified");
+observe(.1);observe(.1);observe(.3);
+const blink=detector.getEvents()[1];
+if(blink.type!=="blink_candidate"||blink.closedObservations!==2||blink.durationMs!==140)throw Error("Blink event failed");
+for(let i=0;i<8;i++)observe(.1);
+observe(.3);
+if(detector.getEvents()[2].type!=="prolonged_closure")throw Error("Prolonged closure failed");
+observe(.1);detector.expire(eyeTime+251);
+if(detector.getObservation().blink!==null||detector.getEvents()[3].type!=="incomplete_closure"||detector.getEvents()[3].durationMs!==null)throw Error("Stale closure not censored");
+eyeTime+=251;observe(.1);observe(.1);observe(.3);
+if(!detector.getEvents()[4].onsetCensored||detector.getEvents()[4].durationMs!==null)throw Error("Censored onset reported as exact duration");
+observe(.1);observe(null,null);if(detector.getEvents()[5].reason!=="missing_or_multiple_faces")throw Error("Face loss failed");
+observe(.3);observe(.1);detector.stopRecording();
+if(detector.getEvents()[6].reason!=="recording_end")throw Error("Recording-end censoring failed");
+console.log("EAR geometry, baseline, duplicate suppression, closure states and censored event tests passed.");
