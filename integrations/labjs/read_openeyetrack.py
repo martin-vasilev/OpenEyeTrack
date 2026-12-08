@@ -38,7 +38,7 @@ def read_openeyetrack(path):
         session["metadata"] = meta
         session["samples"] = samples
         session["records"] = ordered
-        for kind in ("markers", "messages", "timing_frames", "timing_videoFrames", "timing_longTasks"):
+        for kind in ("markers", "messages", "blinks", "timing_frames", "timing_videoFrames", "timing_longTasks"):
             session[kind] = [row for chunk in ordered.get(kind, []) for row in chunk]
     return dict(sessions)
 
