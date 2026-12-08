@@ -22,6 +22,8 @@ export class Recorder {
     return [...this.samples];
   }
 
+  get isRecording(): boolean { return this.recording; }
+
   get count(): number {
     return this.samples.length;
   }

@@ -69,3 +69,6 @@ export type {
 
 export { summarizeRecordingBenchmark } from "./Benchmark";
 export type { OpenEyeTrackRecordingBenchmark } from "./Benchmark";
+
+export { RECORDING_SCHEMA_VERSION, STANDARD_RECORDING_FIELDS, RESEARCH_RECORDING_FIELDS } from "../core/RecordingMode";
+export type { OpenEyeTrackMode, OpenEyeTrackRecordingProfile, OpenEyeTrackRecordingOptions } from "../core/RecordingMode";

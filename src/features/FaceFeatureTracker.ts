@@ -11,6 +11,7 @@ export interface FaceFeatureTrackerOptions {
   faceLandmarkerModelUrl?: string;
   /** Explicit worker URL used by distributable SDK deployments. */
   workerUrl?: string;
+  diagnostics?: boolean;
 }
 
 interface CachedFaceResult {
@@ -30,6 +31,7 @@ type WorkerResponse =
       workerEndedMs: number;
       workerSentMs: number;
       inferenceMs: number;
+      diagnostics?: boolean;
       faceLandmarks: NormalizedLandmark[][];
       facialTransformationMatrixes: CachedFaceResult["facialTransformationMatrixes"];
     }
@@ -50,7 +52,9 @@ export class FaceFeatureTracker {
   private sequenceId = 0;
   private bitmapReadyBySequence = new Map<number, number>();
 
-  constructor(private readonly options: FaceFeatureTrackerOptions = {}) {}
+  private diagnostics:boolean;
+  constructor(private readonly options: FaceFeatureTrackerOptions = {}) {this.diagnostics=options.diagnostics??true;}
+  setDiagnosticsEnabled(enabled:boolean):void{this.diagnostics=enabled;this.bitmapReadyBySequence.clear();resetMediaPipeDiagnostics();}
 
   async initialize(): Promise<void> {
     if (this.initialized) return;
@@ -86,8 +90,9 @@ export class FaceFeatureTracker {
         return;
       }
       if (message.type === "result") {
-        const receivedAtMs = performance.now();
         this.latestResult = { faceLandmarks: message.faceLandmarks, facialTransformationMatrixes: message.facialTransformationMatrixes };
+        if(this.diagnostics && message.diagnostics!==false){
+        const receivedAtMs = performance.now();
         this.lastInferenceMs = message.inferenceMs;
         const bitmapReadyMs = this.bitmapReadyBySequence.get(message.sequenceId) ?? message.postedAtMs;
         this.bitmapReadyBySequence.delete(message.sequenceId);
@@ -119,6 +124,7 @@ export class FaceFeatureTracker {
           resultAgeMs: 0,
           sequenceId: message.sequenceId
         });
+        }
         this.detectionInFlight = false;
         return;
       }
@@ -160,16 +166,16 @@ export class FaceFeatureTracker {
         this.detectionInFlight = true;
         this.lastDispatchMs = now;
         const sequenceId = ++this.sequenceId;
-        const dispatchStartedMs = performance.now();
+        const diagnostics=this.diagnostics;
+        const dispatchStartedMs = diagnostics ? performance.now() : 0;
         void createImageBitmap(video)
           .then(bitmap => {
-            const bitmapReadyMs = performance.now();
-            this.bitmapReadyBySequence.set(sequenceId, bitmapReadyMs);
+            if(diagnostics && this.diagnostics) this.bitmapReadyBySequence.set(sequenceId, performance.now());
             if (!this.worker || !this.initialized) {
               bitmap.close(); this.detectionInFlight = false; return;
             }
-            const postedAtMs = performance.now();
-            this.worker.postMessage({ type: "detect", bitmap, timestampMs: now, sequenceId, postedAtMs, dispatchStartedMs }, [bitmap]);
+            const postedAtMs = diagnostics ? performance.now() : 0;
+            this.worker.postMessage({ type: "detect", bitmap, timestampMs: now, sequenceId, postedAtMs, dispatchStartedMs, diagnostics }, [bitmap]);
           })
           .catch(error => {
             this.detectionInFlight = false;

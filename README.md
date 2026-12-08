@@ -278,3 +278,7 @@ Issues and pull requests are welcome, particularly around:
 - reproducible benchmarks;
 - behavioural-research integrations;
 - new demo paradigms and experiment components.
+
+### Recording modes (schema v2)
+
+The runtime defaults to `mode: "normal", recordingProfile: "standard"` (31 sample fields). Use `recordingProfile: "research"` to retain eight intermediate ELG coordinates without profiling, or `mode: "dev", recordingProfile: "extended"` for detailed timings. Change options between recordings via `setRecordingOptions(mode, profile)`. The numeric validationId is session-local and matches validation_run in validation.csv. Calibration and validation summaries are stored in session metadata rather than repeated per sample. pupilLeft/pupilRight are iris landmark diameter proxies, not validated pupil measurements. Normal mode retains acquisition and processing timestamps and ELG sequence IDs. API methods remain version 1; legacy recording columns are now optional in the TypeScript type.

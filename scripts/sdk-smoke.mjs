@@ -1,5 +1,6 @@
 import {
   OPEN_EYE_TRACK_API_VERSION,
+  STANDARD_RECORDING_FIELDS, RESEARCH_RECORDING_FIELDS, RECORDING_SCHEMA_VERSION,
   OpenEyeTrackRuntime,
   createOpenEyeTrack,
   defaultCalibrationConfig,
@@ -87,3 +88,10 @@ if (!evaluatePoseAlignment(baselineFace, leftFace, "left").ready) {
   throw new Error("Ghost-mesh pose alignment criterion failed.");
 }
 console.log("OpenEyeTrack head-position guidance criteria passed.");
+
+const schemaTracker=createOpenEyeTrack({});
+schemaTracker.startRecording();
+schemaTracker.captureSample(1,1);
+const normalSamples=schemaTracker.stopRecording();
+if(normalSamples.length!==1 || JSON.stringify(Object.keys(normalSamples[0]))!==JSON.stringify(STANDARD_RECORDING_FIELDS) || STANDARD_RECORDING_FIELDS.length!==31 || RESEARCH_RECORDING_FIELDS.length!==8 || RECORDING_SCHEMA_VERSION!==2) throw new Error("Normal recording schema mismatch");
+console.log("Normal recording schema passed.");

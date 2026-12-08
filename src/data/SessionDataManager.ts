@@ -21,6 +21,13 @@ export interface ValidationPointRecord {
 }
 
 export class SessionDataManager {
+  private recordingConfiguration:unknown=null;
+  private cameraSettings:MediaTrackSettings|null=null;
+  private calibrationSummaries:unknown[]=[];
+  private validationSummaries:unknown[]=[];
+  setRecordingConfiguration(config:unknown):void{this.recordingConfiguration=config;}
+  setCameraSettings(settings:MediaTrackSettings):void{this.cameraSettings={...settings};}
+  recordRestoredCalibration(summary:unknown):void{const run=++this.calibrationCounter;this.currentCalibrationRun=run;this.currentValidationRun=null;this.finishCalibration(run,summary);}
   private calibrationRows:Row[]=[];
   private validationRows:Row[]=[];
   private calibrationCounter=0;
@@ -33,7 +40,7 @@ export class SessionDataManager {
   get hasValidationData(){return this.validationRows.length>0;}
 
   beginCalibration(config:unknown,mode:"full"|"targeted"):number{
-    const run=++this.calibrationCounter;this.currentCalibrationRun=run;
+    const run=++this.calibrationCounter;this.currentCalibrationRun=run;this.currentValidationRun=null;
     this.calibrationRows.push({
       row_type:"run_start",calibration_run:run,calibration_mode:mode,event_timestamp_unix_ms:unixNowMs(),
       timestamp_basis:TIMESTAMP_BASIS,screen_width_px:innerWidth,screen_height_px:innerHeight,
@@ -69,6 +76,7 @@ export class SessionDataManager {
     });
   }
   finishCalibration(run:number,summary:unknown):void{
+    this.calibrationSummaries.push({run,summary});
     this.calibrationRows.push({row_type:"run_summary",calibration_run:run,event_timestamp_unix_ms:unixNowMs(),summary_json:safeJson(summary)});
   }
 
@@ -100,6 +108,7 @@ export class SessionDataManager {
     });
   }
   finishValidation(run:number,calibrationRun:number|null,eventType:"validation"|"drift_check",result:unknown):void{
+    this.validationSummaries.push({run,calibrationRun,eventType,result});
     this.validationRows.push({
       row_type:"run_summary",validation_run:run,calibration_run:calibrationRun,event_type:eventType,
       event_timestamp_unix_ms:unixNowMs(),summary_json:safeJson(result)
@@ -109,7 +118,9 @@ export class SessionDataManager {
   calibrationCsv():string{return rowsToCsv(this.calibrationRows);}
   validationCsv():string{return rowsToCsv(this.validationRows);}
   sessionMetadataJson():string{return JSON.stringify({
-    format:"OpenEyeTrack session metadata",formatVersion:1,
+    format:"OpenEyeTrack session metadata",formatVersion:2,
+    recordingConfiguration:this.recordingConfiguration,cameraSettings:this.cameraSettings,
+    calibrationSummaries:this.calibrationSummaries,validationSummaries:this.validationSummaries,
     sessionStartedUnixMs:this.sessionStartedUnixMs,timestampBasis:TIMESTAMP_BASIS,
     performanceTimeOriginUnixMs:performance.timeOrigin,
     screen:{widthPx:innerWidth,heightPx:innerHeight,devicePixelRatio},

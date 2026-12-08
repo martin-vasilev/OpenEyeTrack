@@ -1,3 +1,4 @@
+import { RECORDING_SCHEMA_VERSION, type OpenEyeTrackMode, type OpenEyeTrackRecordingProfile, type OpenEyeTrackRecordingOptions } from "../core/RecordingMode";
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
 import { OpenEyeTrack } from "../core/OpenEyeTrack";
 import type { CameraConfig } from "../camera/Camera";
@@ -66,7 +67,7 @@ export interface OpenEyeTrackSetupOptions {
   beforePursuit?: () => Promise<void>;
 }
 
-export interface OpenEyeTrackRuntimeOptions {
+export interface OpenEyeTrackRuntimeOptions extends OpenEyeTrackRecordingOptions {
   video: HTMLVideoElement;
   /**
    * Optional host-provided calibration target. Omit this to let the SDK create
@@ -129,6 +130,8 @@ export class OpenEyeTrackRuntime {
   private lastProcessedVideoTime = -1;
   private connected = false;
   private recording = false;
+  private mode: OpenEyeTrackMode;
+  private recordingProfile: OpenEyeTrackRecordingProfile;
   private currentTrial: string | null = null;
   private latestFace: NormalizedLandmark[] | null = null;
   private latestFeatures: EyeHeadFeatures | null = null;
@@ -140,6 +143,9 @@ export class OpenEyeTrackRuntime {
   private messages: OpenEyeTrackMessage[] = [];
 
   constructor(private readonly options: OpenEyeTrackRuntimeOptions) {
+    this.mode = options.mode ?? "normal";
+    this.recordingProfile = options.recordingProfile ?? (this.mode === "dev" ? "extended" : "standard");
+    if(this.mode==="normal"&&this.recordingProfile==="extended")throw new Error("Extended recording requires development mode.");
     const assetConfig: OpenEyeTrackAssetConfig = { ...options.assets };
     if (options.assetBaseUrl && assetConfig.baseUrl === undefined) assetConfig.baseUrl = options.assetBaseUrl;
     this.assets = resolveOpenEyeTrackAssets(assetConfig);
@@ -148,6 +154,7 @@ export class OpenEyeTrackRuntime {
       assetConfig.baseUrl !== undefined ||
       assetConfig.faceLandmarkerWorkerUrl !== undefined;
     this.faceTracker = new FaceFeatureTracker({
+      diagnostics: this.mode === "dev",
       mediapipeWasmBaseUrl: this.assets.mediapipeWasmBaseUrl,
       faceLandmarkerModelUrl: this.assets.faceLandmarkerModelUrl,
       workerUrl: usePackagedWorker ? this.assets.faceLandmarkerWorkerUrl : undefined
@@ -158,12 +165,14 @@ export class OpenEyeTrackRuntime {
       ortWasmBaseUrl: this.assets.ortWasmBaseUrl
     });
     this.elgTracker = new ElgEyeTracker({
+      diagnostics: this.mode === "dev",
       modelUrl: this.assets.elgModelUrl,
       ortWasmBaseUrl: this.assets.ortWasmBaseUrl
     });
     this.config = cloneConfig(options.calibrationConfig ?? defaultCalibrationConfig());
     this.sessionData = options.sessionData ?? new SessionDataManager();
-    this.core = new OpenEyeTrack(options.video);
+    this.core = new OpenEyeTrack(options.video, {mode:this.mode,recordingProfile:this.recordingProfile});
+    this.updateRecordingMetadata();
     if (options.calibrationTarget) {
       this.calibrationTarget = options.calibrationTarget;
     } else {
@@ -173,6 +182,19 @@ export class OpenEyeTrackRuntime {
     this.calibration = new CalibrationController(this.calibrationTarget, this.config, this.sessionData);
   }
 
+  getMode(): OpenEyeTrackMode { return this.mode; }
+  getRecordingProfile(): OpenEyeTrackRecordingProfile { return this.recordingProfile; }
+  setRecordingOptions(mode: OpenEyeTrackMode, profile: OpenEyeTrackRecordingProfile = mode === "dev" ? "extended" : "standard"): void {
+    if(this.recording) throw new Error("Cannot change recording options during recording.");
+    this.core.setRecordingOptions(mode,profile);
+    this.mode=mode;this.recordingProfile=profile;
+    this.faceTracker.setDiagnosticsEnabled(mode==="dev");
+    this.elgTracker.setDiagnosticsEnabled(mode==="dev");
+    this.updateRecordingMetadata();
+  }
+  private updateRecordingMetadata():void {
+    this.sessionData.setRecordingConfiguration({schemaVersion:RECORDING_SCHEMA_VERSION,mode:this.mode,recordingProfile:this.recordingProfile,elgAcquisitionMode:this.elgTracker.activeAcquisitionMode});
+  }
   async initialize(): Promise<void> {
     await this.faceTracker.initialize();
   }
@@ -194,6 +216,7 @@ export class OpenEyeTrackRuntime {
         : {};
       await this.initialize();
       const settings = await this.core.start(config);
+      this.sessionData.setCameraSettings(settings);
       this.connected = true;
       this.lastProcessedVideoTime = -1;
       this.schedulePipeline();
@@ -244,7 +267,7 @@ export class OpenEyeTrackRuntime {
   async validate(): Promise<ValidationResult> {
     if (!this.calibration.model.calibrated) throw new Error("Calibrate before validation.");
     const result = await this.calibration.validate(() => this.latestFeatures);
-    this.core.setValidationResult(result);
+    this.core.setValidationResult(result,this.sessionData.currentValidationRun);
     this.gazeFilter.reset();
     return result;
   }
@@ -265,7 +288,7 @@ export class OpenEyeTrackRuntime {
     this.calibration.restoreSavedCalibration(saved);
     this.config = cloneConfig(saved.config);
     const summary = this.calibration.calibrationSummary;
-    if (summary) this.core.setCalibrationSummary(summary);
+    if (summary) {this.core.setCalibrationSummary(summary);this.sessionData.recordRestoredCalibration(summary);}
     this.core.setCalibrationRun(this.sessionData.currentCalibrationRun);
     this.gazeFilter.reset();
   }
@@ -497,10 +520,11 @@ export class OpenEyeTrackRuntime {
   }
 
   private processFrame(): void {
-    const pipelineStarted = performance.now();
+    const diagnostics = this.mode === "dev";
     const detectStarted = performance.now();
+    const pipelineStarted = diagnostics ? detectStarted : 0;
     const result = this.faceTracker.detect(this.options.video, detectStarted);
-    const mediaPipeDetectMs = performance.now() - detectStarted;
+    const mediaPipeDetectMs = diagnostics ? performance.now() - detectStarted : null;
     let elgEnqueueMs: number | null = null;
     let featureExtractionMs: number | null = null;
     let gazePredictionMs: number | null = null;
@@ -514,11 +538,11 @@ export class OpenEyeTrackRuntime {
       if (face) {
         this.latestFace = face;
         if (this.config.featureModel === "elg") {
-          const started = performance.now();
+          const started = diagnostics ? performance.now() : 0;
           void this.elgTracker.estimate(this.options.video, face).then(value => {
             if (value) this.latestElg = value;
           });
-          elgEnqueueMs = performance.now() - started;
+          if(diagnostics) elgEnqueueMs = performance.now() - started;
         } else {
           void this.appearanceTracker.estimate(this.options.video, face).then(value => {
             if (value) this.latestAppearance = value;
@@ -526,22 +550,22 @@ export class OpenEyeTrackRuntime {
         }
 
         const matrix = result.facialTransformationMatrixes?.[0]?.data;
-        const featureStarted = performance.now();
+        const featureStarted = diagnostics ? performance.now() : 0;
         this.latestFeatures = extractEyeHeadFeatures(face, matrix ? Array.from(matrix) : undefined);
-        featureExtractionMs = performance.now() - featureStarted;
+        if(diagnostics) featureExtractionMs = performance.now() - featureStarted;
         this.mergeModelFeatures();
 
         this.core.setFeatures(this.latestFeatures);
-        const gazeStarted = performance.now();
+        const gazeStarted = diagnostics ? performance.now() : 0;
         raw = this.latestFeatures ? this.calibration.model.predict(this.latestFeatures) : null;
         const filterResult = raw ? this.gazeFilter.filter(raw) : null;
         filtered = filterResult?.gaze ?? null;
-        gazePredictionMs = performance.now() - gazeStarted;
+        if(diagnostics) gazePredictionMs = performance.now() - gazeStarted;
         this.core.setGaze(raw, filtered, filterResult?.outlier ?? null, filterResult?.rawDeviationPx ?? null);
       } else this.clearFrame();
     }
 
-    this.core.setPipelineDiagnostics({
+    if(diagnostics) this.core.setPipelineDiagnostics({
       totalMs: performance.now() - pipelineStarted,
       mediaPipeDetectMs,
       elgEnqueueMs,
@@ -571,10 +595,10 @@ export class OpenEyeTrackRuntime {
         elgConfidence: (e.leftConfidence + e.rightConfidence) / 2,
         elgLeftConfidence: e.leftConfidence, elgRightConfidence: e.rightConfidence,
         elgInferenceMs: e.inferenceMs, elgTimestampMs: e.timestampMs,
-        elgAgeMs: Math.max(0, performance.now() - e.acquisitionTimestampMs),
+        elgAgeMs: this.mode === "dev" ? Math.max(0, performance.now() - e.acquisitionTimestampMs) : null,
         elgSequenceId: e.sequenceId, elgAcquisitionTimestampMs: e.acquisitionTimestampMs,
         elgProcessedTimestampMs: e.processedTimestampMs, elgLatencyMs: e.latencyMs,
-        elgQueueDepth: this.elgTracker.queueDepth,
+        elgQueueDepth: this.mode === "dev" ? this.elgTracker.queueDepth : null,
         elgLeftRelXRaw: e.leftRelXRaw, elgLeftRelYRaw: e.leftRelYRaw,
         elgRightRelXRaw: e.rightRelXRaw, elgRightRelYRaw: e.rightRelYRaw,
         elgBinocularReliability: e.binocularReliability
