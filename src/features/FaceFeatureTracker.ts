@@ -14,6 +14,8 @@ export interface FaceFeatureTrackerOptions {
 }
 
 interface CachedFaceResult {
+  sequenceId: number;
+  acquisitionTimestampMs: number;
   faceLandmarks: NormalizedLandmark[][];
   facialTransformationMatrixes: Array<{ rows: number; columns: number; data: number[] }>;
 }
@@ -87,7 +89,7 @@ export class FaceFeatureTracker {
       }
       if (message.type === "result") {
         const receivedAtMs = performance.now();
-        this.latestResult = { faceLandmarks: message.faceLandmarks, facialTransformationMatrixes: message.facialTransformationMatrixes };
+        this.latestResult = { sequenceId: message.sequenceId, acquisitionTimestampMs: message.dispatchStartedMs, faceLandmarks: message.faceLandmarks, facialTransformationMatrixes: message.facialTransformationMatrixes };
         this.lastInferenceMs = message.inferenceMs;
         const bitmapReadyMs = this.bitmapReadyBySequence.get(message.sequenceId) ?? message.postedAtMs;
         this.bitmapReadyBySequence.delete(message.sequenceId);
