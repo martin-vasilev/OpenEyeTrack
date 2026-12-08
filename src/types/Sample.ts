@@ -1,7 +1,10 @@
+import type { BlinkState } from "../qc/EarBlinkDetector";
+
 export interface EyeTrackingSample {
   timestamp:number; mediaTimestampMs:number; frameId:number;
   gazeXRaw:number|null; gazeYRaw:number|null; gazeX:number|null; gazeY:number|null; gazeConfidence:number|null; gazeOutlier:boolean|null; gazeRawDeviationPx:number|null;
   pupilLeft:number|null; pupilRight:number|null; headX:number|null; headY:number|null; headZ:number|null; headYaw:number|null; headPitch:number|null; headRoll:number|null; headPoseDistanceFromCalibration:number|null; eyeConfidence:number|null;
+  eyeAspectRatioLeft?:number|null; eyeAspectRatioRight?:number|null; blink?:boolean|null; blinkState?:BlinkState; blinkId?:number|null; blinkObservationId?:number|null; blinkObservationTimestampMs?:number|null; blinkObservationAgeMs?:number|null;
   elgLeftRelX:number|null; elgLeftRelY:number|null; elgRightRelX:number|null; elgRightRelY:number|null; elgLeftConfidence:number|null; elgRightConfidence:number|null; elgLeftRelXRaw:number|null; elgLeftRelYRaw:number|null; elgRightRelXRaw:number|null; elgRightRelYRaw:number|null; elgBinocularReliability:number|null;
   trial:string|null; event:string|null; calibrationRun:number|null; calibrationId:string|null; calibrationPoints:number|null; calibrationRepetitions:number|null; calibrationSettleMs:number|null; calibrationSampleMs:number|null; calibrationRandomized:boolean|null; calibrationObservations:number|null;
   validationMeanPx:number|null; validationMedianPx:number|null; validationRmsePx:number|null; validationPrecisionRmsS2SPx:number|null; validationPrecisionSdPx:number|null; validationDataLoss:number|null; validationValidPoints:number|null;
