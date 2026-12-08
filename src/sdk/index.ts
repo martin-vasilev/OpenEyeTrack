@@ -75,3 +75,6 @@ export { calibrationPreparationMarkup } from "./CalibrationPreparation";
 export { targetProgressFill, validationTargetOrder } from "../calibration/CalibrationController";
 export type { TargetProgressMode } from "../calibration/CalibrationController";
 export { formatDotDuration } from "./DefaultSetupUI";
+
+export { EarBlinkDetector, computeEyeAspectRatios, BLINK_SETTINGS } from "../qc/EarBlinkDetector";
+export type { BlinkEvent, BlinkObservation, BlinkState } from "../qc/EarBlinkDetector";
