@@ -30,6 +30,7 @@ import {
 } from "./DefaultSetupUI";
 import { cloneLandmarks } from "./HeadPositioning";
 import { headPoseDistance } from "../qc/CalibrationHeadPose";
+import { BLINK_SETTINGS, EarBlinkDetector, computeEyeAspectRatios } from "../qc/EarBlinkDetector";
 
 export interface OpenEyeTrackMessage {
   timestamp: number;
@@ -71,6 +72,8 @@ export interface OpenEyeTrackRuntimeOptions {
   video: HTMLVideoElement;
   /** Enable optional pipeline and feature timestamp fields in recorded samples. */
   recordDiagnostics?: boolean;
+  /** Diagnostic-only EAR on fresh MediaPipe results; default true. */
+  blinkDetection?: boolean;
   /** Optional local-only representative mesh for between-trial head realignment. */
   retainCalibrationFaceReference?: boolean;
   /**
@@ -127,6 +130,8 @@ export class OpenEyeTrackRuntime {
   private readonly appearanceTracker: AppearanceGazeTracker;
   private readonly elgTracker: ElgEyeTracker;
   private readonly gazeFilter = new AdaptiveGazeFilter();
+  private readonly blinkDetector: EarBlinkDetector | null;
+  private lastBlinkResultId: number | null = null;
   private readonly calibrationTarget: HTMLElement;
   private setupUi: DefaultSetupUI | null = null;
 
@@ -170,6 +175,7 @@ export class OpenEyeTrackRuntime {
     this.config = cloneConfig(options.calibrationConfig ?? defaultCalibrationConfig());
     this.sessionData = options.sessionData ?? new SessionDataManager();
     this.core = new OpenEyeTrack(options.video, options.recordDiagnostics);
+    this.blinkDetector = options.blinkDetection === false ? null : new EarBlinkDetector();
     if (options.calibrationTarget) {
       this.calibrationTarget = options.calibrationTarget;
     } else {
@@ -201,6 +207,9 @@ export class OpenEyeTrackRuntime {
       await this.initialize();
       const settings = await this.core.start(config);
       this.connected = true;
+      this.blinkDetector?.reset();
+      this.lastBlinkResultId = null;
+      this.core.setBlinkObservation(this.blinkDetector?.getObservation()??null);
       this.lastProcessedVideoTime = -1;
       this.schedulePipeline();
       return settings;
@@ -208,6 +217,8 @@ export class OpenEyeTrackRuntime {
     if (this.animationId !== null) cancelAnimationFrame(this.animationId);
     this.animationId = null;
     this.connected = false;
+    this.blinkDetector?.stopRecording();
+    this.core.setBlinkObservation(null);
     this.recording = false;
     this.calibrationFaceReference = null;
     this.faceTracker.close();
@@ -419,11 +430,14 @@ export class OpenEyeTrackRuntime {
   }
 
   startRecording(): void {
+    this.blinkDetector?.startRecording();
+    this.core.setBlinkObservation(this.blinkDetector?.getObservation()??null);
     this.core.startRecording();
     this.recording = true;
   }
 
   stopRecording(): EyeTrackingSample[] {
+    this.blinkDetector?.stopRecording();
     this.lastRecording = this.core.stopRecording();
     this.recording = false;
     return [...this.lastRecording];
@@ -440,6 +454,9 @@ export class OpenEyeTrackRuntime {
   checkRecording(): boolean { return this.recording; }
 
   getRecordingData(): EyeTrackingSample[] { return [...this.lastRecording]; }
+
+  getBlinkEvents() { return this.blinkDetector?.getEvents()??[]; }
+  getBlinkSettings() { return this.blinkDetector?.getSettings()??null; }
 
   setTrial(trialId: string | null): void {
     this.currentTrial = trialId;
@@ -561,6 +578,19 @@ export class OpenEyeTrackRuntime {
     const detectStarted = performance.now();
     const result = this.faceTracker.detect(this.options.video, detectStarted);
     const mediaPipeDetectMs = performance.now() - detectStarted;
+    // No extra inference, image capture or per-camera-frame landmark maths.
+    const detector=this.blinkDetector;
+    if(detector){
+      if(result && result.sequenceId!==this.lastBlinkResultId){
+        this.lastBlinkResultId=result.sequenceId;
+        const age=performance.now()-result.acquisitionTimestampMs;
+        const ears=result.faceLandmarks.length===1&&age<=BLINK_SETTINGS.maxObservationGapMs
+          ?computeEyeAspectRatios(result.faceLandmarks[0],this.options.video.videoWidth,this.options.video.videoHeight):[null,null];
+        detector.observe(result.sequenceId,performance.timeOrigin+result.acquisitionTimestampMs,ears[0],ears[1],this.currentTrial);
+      }
+      detector.expire(performance.timeOrigin+performance.now());
+      this.core.setBlinkObservation(detector.getObservation());
+    }
     let elgEnqueueMs: number | null = null;
     let featureExtractionMs: number | null = null;
     let gazePredictionMs: number | null = null;
