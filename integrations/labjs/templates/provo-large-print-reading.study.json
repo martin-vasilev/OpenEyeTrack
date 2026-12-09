@@ -1,0 +1,1215 @@
+{
+  "version": [
+    20,
+    2,
+    4
+  ],
+  "components": {
+    "1": {
+      "id": "1",
+      "type": "lab.html.Screen",
+      "title": "Instructions",
+      "content": "<main class=\"oet-instruction\"><div><h2>OpenEyeTrack – Large-print Provo reading</h2><p>Read each of the ten passages naturally and for meaning. Each passage is divided into short pages.</p><p>Press the <b>Right Arrow (→)</b> to move to the next page and the <b>Left Arrow (←)</b> to return to an earlier page of the same passage. Press Right Arrow on the final page to start the comprehension question. You cannot return to a passage after leaving it.</p><p>Answer each question using Y or N. Keep your head comfortably steady. The study will enter full-screen mode before webcam calibration; please remain in full screen until the end.</p><p>Press Space to begin webcam setup.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "continue",
+          "event": "keypress",
+          "target": "",
+          "filter": "Space"
+        }
+      ],
+      "messageHandlers": []
+    },
+    "4": {
+      "id": "4",
+      "type": "lab.html.Screen",
+      "title": "Completion",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "content": "<main class=\"content-vertical-center content-horizontal-center\"><div><h2>Finished</h2><p>The experiment will now close the camera and save its records.</p></div></main>",
+      "timeout": "1000"
+    },
+    "5": {
+      "id": "5",
+      "type": "lab.html.Screen",
+      "title": "OET: Setup",
+      "files": [],
+      "parameters": [
+        {
+          "name": "calibrationPreset",
+          "value": "full",
+          "type": "string"
+        },
+        {
+          "name": "calibrationPoints",
+          "value": "13",
+          "type": "number"
+        },
+        {
+          "name": "calibrationRuns",
+          "value": "3",
+          "type": "number"
+        },
+        {
+          "name": "calibrationRetry",
+          "value": "progressive",
+          "type": "string"
+        },
+        {
+          "name": "calibrationQualityGate",
+          "value": "true",
+          "type": "boolean"
+        },
+        {
+          "name": "maxValidationPx",
+          "value": "100",
+          "type": "number"
+        },
+        {
+          "name": "maxPointErrorPx",
+          "value": "200",
+          "type": "number"
+        },
+        {
+          "name": "maxPrecisionPx",
+          "value": "25",
+          "type": "number"
+        },
+        {
+          "name": "maxDataLoss",
+          "value": "0.2",
+          "type": "number"
+        },
+        {
+          "name": "maxAttempts",
+          "value": "3",
+          "type": "number"
+        },
+        {
+          "name": "operatingMode",
+          "value": "normal",
+          "type": "string"
+        },
+        {
+          "name": "recordingProfile",
+          "value": "standard",
+          "type": "string"
+        },
+        {
+          "name": "compactData",
+          "value": "true",
+          "type": "boolean"
+        },
+        {
+          "name": "timingDiagnostics",
+          "value": "false",
+          "type": "boolean"
+        },
+        {
+          "name": "gazeDecimalPlaces",
+          "value": "-1",
+          "type": "number"
+        },
+        {
+          "name": "driftCheckEnabled",
+          "value": "true",
+          "type": "boolean"
+        },
+        {
+          "name": "driftCheckLayout",
+          "value": "vertical3",
+          "type": "string"
+        },
+        {
+          "name": "driftCheckEvery",
+          "value": "1",
+          "type": "number"
+        },
+        {
+          "name": "driftSettleMs",
+          "value": "700",
+          "type": "number"
+        },
+        {
+          "name": "driftSampleMs",
+          "value": "1000",
+          "type": "number"
+        },
+        {
+          "name": "driftMaxErrorPx",
+          "value": "100",
+          "type": "number"
+        },
+        {
+          "name": "driftMaxPrecisionPx",
+          "value": "25",
+          "type": "number"
+        },
+        {
+          "name": "driftMinValidFraction",
+          "value": "0.8",
+          "type": "number"
+        },
+        {
+          "name": "driftMinValidSamples",
+          "value": "10",
+          "type": "number"
+        },
+        {
+          "name": "headRealignmentEnabled",
+          "value": "true",
+          "type": "boolean"
+        },
+        {
+          "name": "headMaxDistance",
+          "value": "3",
+          "type": "number"
+        },
+        {
+          "name": "headMaxTranslation",
+          "value": "0.03",
+          "type": "number"
+        },
+        {
+          "name": "headMaxScaleChange",
+          "value": "0.08",
+          "type": "number"
+        },
+        {
+          "name": "headMaxYawDeg",
+          "value": "5",
+          "type": "number"
+        },
+        {
+          "name": "headMaxPitchDeg",
+          "value": "5",
+          "type": "number"
+        },
+        {
+          "name": "headMaxRollDeg",
+          "value": "5",
+          "type": "number"
+        },
+        {
+          "name": "headMovementDurationMs",
+          "value": "1000",
+          "type": "number"
+        },
+        {
+          "name": "headRealignmentHoldMs",
+          "value": "1000",
+          "type": "number"
+        },
+        {
+          "name": "headRealignmentTimeoutMs",
+          "value": "30000",
+          "type": "number"
+        },
+        {
+          "name": "driftCheckAfterRealignment",
+          "value": "true",
+          "type": "boolean"
+        },
+        {
+          "name": "headRealignmentGuide",
+          "value": "outline",
+          "type": "string"
+        },
+        {
+          "name": "calibrationTargetProgress",
+          "value": "none",
+          "type": "string"
+        },
+        {
+          "name": "blinkDetection",
+          "value": "true",
+          "type": "boolean"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": [],
+      "content": "<main class=\"content-vertical-center content-horizontal-center\"><p>Preparing webcam calibration…</p></main>",
+      "_tab": "Parameters",
+      "notes": "OpenEyeTrack calibration settings (researcher only)\nChoose calibrationPreset: quick (9 × 2), medium (13 × 3), full (13 × 5), or custom.\nIn custom mode choose calibrationPoints: 5, 9, 13, 15 or 25; calibrationRuns: 1–5.\ncalibrationRetry: progressive, same, quick, medium, full, or custom.\nKeep the point and run parameters numerical. The quality gate still applies.\nQuality gate (numerical settings): maxValidationPx = mean error; maxPointErrorPx = worst target; maxPrecisionPx = RMS sample-to-sample precision (all CSS px). maxDataLoss is a fraction (0.2 = 20%); maxAttempts is the total number of attempts. All criteria must pass. For coarse demo tasks, consider 150 px mean and 300 px maximum target error.\ncalibrationQualityGate (Boolean): true enforces the thresholds; false records validation results but does not block on quality thresholds. Successful model fitting, usable validation and stable viewport remain required. The chosen setting and any bypass are saved in metadata.\nRecording: standard (gaze and quality), extended (+ pupil/head/eye features), diagnostic (+ SDK pipeline fields). compactData true stores compact tables; timingDiagnostics true enables browser frame/long-task probes independently. gazeDecimalPlaces -1 preserves full precision; 0–10 rounds gaze coordinates only. All profiles retain markers, AOIs, geometry changes and calibration metadata.\nFullscreen is required for this reading template. The start button enters fullscreen before calibration. If your browser blocks it, open the study in a separate browser tab.\nDrift checks: enable driftCheckEnabled; driftCheckLayout = center, vertical3, horizontal3, spatial5, spatial7. driftCheckEvery = positive integer N (check before eligible units 1, 1+N, 1+2N...). Eligible units are whole passages, experimental saccade trials (not practice), or scenes depending on the template. Each target has driftSettleMs and driftSampleMs. Quality flags use driftMaxErrorPx, driftMaxPrecisionPx, driftMinValidFraction and driftMinValidSamples. Failed checks are recorded, not corrected or used to block progression. Gaze recording remains continuous.\nHead realignment: headRealignmentEnabled enables sustained-displacement monitoring and local mesh realignment before the next complete passage/trial/scene. Thresholds are relative to the accepted calibration pose: headMaxTranslation is a fraction of camera image width/height, headMaxScaleChange is relative apparent face-width change, angles are degrees, headMaxDistance is robust-SD distance. Any threshold exceeded for headMovementDurationMs triggers a pending check. Recovery uses 80% of these limits for headRealignmentHoldMs. On timeout or participant skip, continue with a flagged event. driftCheckAfterRealignment forces a drift check after successful alignment even if normal scheduled drift checks are disabled. No automatic gaze correction or recalibration.\nheadRealignmentGuide: outline (default, amber face contour and six blue alignment anchors), sparse (six anchors only), or mesh (dense landmarks). All styles use the same pose thresholds.\nThe SDK displays six illustrated preparation tips before requesting camera access. No additional component is required."
+    },
+    "root": {
+      "id": "root",
+      "type": "lab.flow.Sequence",
+      "title": "root",
+      "children": [
+        "1",
+        "5",
+        "reading-block",
+        "4"
+      ],
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "plugins": [
+        {
+          "type": "lab.plugins.Metadata"
+        }
+      ],
+      "metadata": {
+        "title": "OpenEyeTrack – Large-print Provo reading",
+        "description": "Ten Provo passages (archive item IDs 4, 5, 6, 7, 10, 20, 22, 37, 44, 50), randomly ordered; short paginated text and newly written comprehension questions. Corpus: Luke & Christianson (2018), doi:10.3758/s13428-017-0908-4. Demonstration only, not a validated experimental instrument. Add study-specific consent before participant testing. Arrow-key navigation within passages, separate records for every visit, and text lines centred in vertical thirds. Automatic word AOIs with rendered CSS-pixel bounds and stable passage token IDs. Full-viewport-third line assignment regions are saved separately from exact text bounds. Study-supplied Cascadia Mono regular webfont, ligatures disabled, required before setup. Fullscreen required before calibration. Passage order is recorded. Optional scheduled drift checks with one, horizontal/vertical three, five or seven targets; measurements only. Optional head-pose realignment at experimental-unit boundaries; local reference mesh only.",
+        "repository": "https://github.com/martin-vasilev/OpenEyeTrack",
+        "contributors": "OpenEyeTrack"
+      },
+      "messageHandlers": [
+        {
+          "title": "OpenEyeTrack: load and attach",
+          "message": "after:prepare",
+          "code": "// Require the study-supplied font before attaching the camera setup.\ntry {\n  if (!document.fonts) throw new Error('Browser does not support web fonts');\n  const faces = await document.fonts.load('400 52px \"OET Cascadia Mono\"', \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,;'-+\");\n  await document.fonts.ready;\n  if (!faces.length || !faces.every(face => face.status === 'loaded')) throw new Error('Study font did not load');\n} catch (error) {\n  alert('The reading study font could not load. Please reload the study. No eye-tracking trials will start.');\n  throw error;\n}\nthis.data.oet_reading_font = 'Cascadia Mono Latin 400 (pinned webfont)';\nconst { OpenEyeTrackLabAdapter } = await import('https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/adapter.mjs?v=0.4.19');\nconst setup = this.options.content.find(c => c.options.title === 'OET: Setup');\nif (!setup) throw new Error('Missing OET: Setup component');\nconst calibration = setup.parameters;\nthis.oet = new OpenEyeTrackLabAdapter({\n  // Edit the OET: Setup open-box (Parameters) panel; custom counts are used only in custom mode.\n  requireFullscreen: true,\n  head: {\n    enabled: calibration.headRealignmentEnabled ?? false,\n    guide: calibration.headRealignmentGuide ?? 'outline',\n    maxDistance: calibration.headMaxDistance ?? 3,\n    maxTranslation: calibration.headMaxTranslation ?? 0.03,\n    maxScaleChange: calibration.headMaxScaleChange ?? 0.08,\n    maxYawDeg: calibration.headMaxYawDeg ?? 5,\n    maxPitchDeg: calibration.headMaxPitchDeg ?? 5,\n    maxRollDeg: calibration.headMaxRollDeg ?? 5,\n    movementMs: calibration.headMovementDurationMs ?? 1000,\n    holdMs: calibration.headRealignmentHoldMs ?? 1000,\n    timeoutMs: calibration.headRealignmentTimeoutMs ?? 30000,\n    driftAfter: calibration.driftCheckAfterRealignment ?? true\n  },\n  drift: {\n    enabled: calibration.driftCheckEnabled ?? false,\n    layout: calibration.driftCheckLayout ?? 'vertical3',\n    every: calibration.driftCheckEvery ?? 1,\n    settleMs: calibration.driftSettleMs ?? 700,\n    sampleMs: calibration.driftSampleMs ?? 1000,\n    maxErrorPx: calibration.driftMaxErrorPx ?? 100,\n    maxPrecisionPx: calibration.driftMaxPrecisionPx ?? 25,\n    minValidFraction: calibration.driftMinValidFraction ?? 0.8,\n    minValidSamples: calibration.driftMinValidSamples ?? 10\n  },\n  calibrationTargetProgress: calibration.calibrationTargetProgress ?? 'none',\n  preset: calibration.calibrationPreset,\n  customCalibration: {\n    points: calibration.calibrationPoints,\n    repetitions: calibration.calibrationRuns\n  },\n  retryPreset: calibration.calibrationRetry,\n  calibrationQualityGate: calibration.calibrationQualityGate ?? true,\n  maxAttempts: calibration.maxAttempts ?? 3,\n  maxValidationPx: calibration.maxValidationPx ?? 100,\n  maxPointErrorPx: calibration.maxPointErrorPx ?? 200,\n  maxPrecisionPx: calibration.maxPrecisionPx ?? 25,\n  maxDataLoss: calibration.maxDataLoss ?? 0.2,\n  operatingMode: calibration.operatingMode ?? (calibration.recordingProfile === 'diagnostic' ? 'dev' : 'normal'),\n  blinkDetection: calibration.blinkDetection ?? true,\n  recordingProfile: calibration.recordingProfile ?? 'standard',\n  compactData: calibration.compactData ?? true,\n  timingDiagnostics: calibration.timingDiagnostics ?? false,\n  gazeDecimalPlaces: calibration.gazeDecimalPlaces ?? -1,\n  titlePrefix: 'ET:',\n  // sdkBase: './openeyetrack/', // If SDK assets are bundled locally\n});\nthis.oet.attach(this);"
+        },
+        {
+          "title": "OpenEyeTrack: save and close",
+          "message": "end",
+          "code": "await this.oet.finish(this.options.datastore);"
+        }
+      ]
+    },
+    "p7-page1-fix": {
+      "id": "p7-page1-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Reading start",
+      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "700"
+    },
+    "p7-question": {
+      "id": "p7-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Did Dorothy recognise where she was?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "no"
+    },
+    "p7": {
+      "id": "p7",
+      "type": "lab.flow.Sequence",
+      "title": "Provo item 7",
+      "children": [
+        "p7-drift",
+        "p7-page1-fix",
+        "p7-reader",
+        "p7-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "provo_item_id",
+          "value": "7",
+          "type": "number"
+        },
+        {
+          "name": "source_corpus",
+          "value": "Provo",
+          "type": "string"
+        },
+        {
+          "name": "page_count",
+          "value": "4",
+          "type": "number"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "p20-page1-fix": {
+      "id": "p20-page1-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Reading start",
+      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "700"
+    },
+    "p20-question": {
+      "id": "p20-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Did Buck take pride in his work?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "yes"
+    },
+    "p20": {
+      "id": "p20",
+      "type": "lab.flow.Sequence",
+      "title": "Provo item 20",
+      "children": [
+        "p20-drift",
+        "p20-page1-fix",
+        "p20-reader",
+        "p20-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "provo_item_id",
+          "value": "20",
+          "type": "number"
+        },
+        {
+          "name": "source_corpus",
+          "value": "Provo",
+          "type": "string"
+        },
+        {
+          "name": "page_count",
+          "value": "3",
+          "type": "number"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "p37-page1-fix": {
+      "id": "p37-page1-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Reading start",
+      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "700"
+    },
+    "p37-question": {
+      "id": "p37-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Was John Thornton unafraid of the wild?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "yes"
+    },
+    "p37": {
+      "id": "p37",
+      "type": "lab.flow.Sequence",
+      "title": "Provo item 37",
+      "children": [
+        "p37-drift",
+        "p37-page1-fix",
+        "p37-reader",
+        "p37-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "provo_item_id",
+          "value": "37",
+          "type": "number"
+        },
+        {
+          "name": "source_corpus",
+          "value": "Provo",
+          "type": "string"
+        },
+        {
+          "name": "page_count",
+          "value": "3",
+          "type": "number"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "p7-reader": {
+      "id": "p7-reader",
+      "type": "lab.html.Screen",
+      "title": "OET: Reading passage",
+      "content": "<div data-oet-reader data-oet-word-aois><div data-oet-page-mount></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">Dorothy didn't know. She looked</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">around her anxiously for some</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">familiar landmark; but</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">everything was strange. Between</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">the branches of the many roads</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">were green meadows and a few</span></div></template>\n<template data-oet-page=\"3\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">shrubs and trees, but she</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">couldn't see the farm-house</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">from which she had just come,</span></div></template>\n<template data-oet-page=\"4\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">or anything she had ever seen</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">before, except the shaggy man</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">and Toto.</span></div></template>\n</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row. Word AOIs are measured automatically from the visible text by the browser on every page visit. Keep the data-oet-word-aois attribute enabled. Line assignment regions cover whole viewport thirds; two-line pages leave the middle third unassigned. Uses study-supplied Cascadia Mono regular, not the participant's installed fonts."
+    },
+    "p20-reader": {
+      "id": "p20-reader",
+      "type": "lab.html.Screen",
+      "title": "OET: Reading passage",
+      "content": "<div data-oet-reader data-oet-word-aois><div data-oet-page-mount></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">Buck did not like it, but he</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">bore up well to the work,</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">taking pride in it. It was a</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">monotonous life, operating with</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">machine-like regularity. One</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">day was very like another. At a</span></div></template>\n<template data-oet-page=\"3\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">certain time each morning the</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">cooks turned out, fires were</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">built, and breakfast was eaten.</span></div></template>\n</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row. Word AOIs are measured automatically from the visible text by the browser on every page visit. Keep the data-oet-word-aois attribute enabled. Line assignment regions cover whole viewport thirds; two-line pages leave the middle third unassigned. Uses study-supplied Cascadia Mono regular, not the participant's installed fonts."
+    },
+    "p37-reader": {
+      "id": "p37-reader",
+      "type": "lab.html.Screen",
+      "title": "OET: Reading passage",
+      "content": "<div data-oet-reader data-oet-word-aois><div data-oet-page-mount></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">John Thornton asked little of</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">man or nature. He was unafraid</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">of the wild. With a handful of</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-2\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">salt and a rifle he could</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">plunge into the wilderness and</span></div></template>\n<template data-oet-page=\"3\"><div class=\"oet-reading oet-lines-2\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">fare wherever he pleased and as</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">long as he pleased.</span></div></template>\n</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row. Word AOIs are measured automatically from the visible text by the browser on every page visit. Keep the data-oet-word-aois attribute enabled. Line assignment regions cover whole viewport thirds; two-line pages leave the middle third unassigned. Uses study-supplied Cascadia Mono regular, not the participant's installed fonts."
+    },
+    "p4": {
+      "id": "p4",
+      "type": "lab.flow.Sequence",
+      "title": "Provo item 4",
+      "children": [
+        "p4-drift",
+        "p4-page1-fix",
+        "p4-reader",
+        "p4-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "provo_item_id",
+          "value": "4",
+          "type": "number"
+        },
+        {
+          "name": "source_corpus",
+          "value": "Provo",
+          "type": "string"
+        },
+        {
+          "name": "page_count",
+          "value": "4",
+          "type": "number"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "p4-reader": {
+      "id": "p4-reader",
+      "type": "lab.html.Screen",
+      "title": "OET: Reading passage",
+      "content": "<div data-oet-reader data-oet-word-aois><div data-oet-page-mount></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">Liza was in a bad temper, for</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">she was mixing the Christmas</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">puddings in the kitchen, and</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">had been drawn from them, with</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">a raisin still on her cheek, by</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">Nana's absurd suspicions. She</span></div></template>\n<template data-oet-page=\"3\"><div class=\"oet-reading oet-lines-2\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">thought the best way of getting</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">a little quiet was to take Nana</span></div></template>\n<template data-oet-page=\"4\"><div class=\"oet-reading oet-lines-2\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">to the nursery for a moment,</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">but in custody of course.</span></div></template>\n</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row. Word AOIs are measured automatically from the visible text by the browser on every page visit. Keep the data-oet-word-aois attribute enabled. Line assignment regions cover whole viewport thirds; two-line pages leave the middle third unassigned. Uses study-supplied Cascadia Mono regular, not the participant's installed fonts."
+    },
+    "p4-page1-fix": {
+      "id": "p4-page1-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Reading start",
+      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "700"
+    },
+    "p4-question": {
+      "id": "p4-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Was Liza mixing Christmas puddings?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "yes"
+    },
+    "p5": {
+      "id": "p5",
+      "type": "lab.flow.Sequence",
+      "title": "Provo item 5",
+      "children": [
+        "p5-drift",
+        "p5-page1-fix",
+        "p5-reader",
+        "p5-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "provo_item_id",
+          "value": "5",
+          "type": "number"
+        },
+        {
+          "name": "source_corpus",
+          "value": "Provo",
+          "type": "string"
+        },
+        {
+          "name": "page_count",
+          "value": "4",
+          "type": "number"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "p5-reader": {
+      "id": "p5-reader",
+      "type": "lab.html.Screen",
+      "title": "OET: Reading passage",
+      "content": "<div data-oet-reader data-oet-word-aois><div data-oet-page-mount></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">Mrs. Darling quivered and went</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">to the window. It was securely</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">fastened. She looked out, and</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">the night was peppered with</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">stars. They were crowding round</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">the house, as if curious to see</span></div></template>\n<template data-oet-page=\"3\"><div class=\"oet-reading oet-lines-2\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">what was to take place there,</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">but she did not notice this,</span></div></template>\n<template data-oet-page=\"4\"><div class=\"oet-reading oet-lines-2\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">nor that one or two of the</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">smaller ones winked at her.</span></div></template>\n</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row. Word AOIs are measured automatically from the visible text by the browser on every page visit. Keep the data-oet-word-aois attribute enabled. Line assignment regions cover whole viewport thirds; two-line pages leave the middle third unassigned. Uses study-supplied Cascadia Mono regular, not the participant's installed fonts."
+    },
+    "p5-page1-fix": {
+      "id": "p5-page1-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Reading start",
+      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "700"
+    },
+    "p5-question": {
+      "id": "p5-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Was the window open?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "no"
+    },
+    "p6": {
+      "id": "p6",
+      "type": "lab.flow.Sequence",
+      "title": "Provo item 6",
+      "children": [
+        "p6-drift",
+        "p6-page1-fix",
+        "p6-reader",
+        "p6-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "provo_item_id",
+          "value": "6",
+          "type": "number"
+        },
+        {
+          "name": "source_corpus",
+          "value": "Provo",
+          "type": "string"
+        },
+        {
+          "name": "page_count",
+          "value": "4",
+          "type": "number"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "p6-reader": {
+      "id": "p6-reader",
+      "type": "lab.html.Screen",
+      "title": "OET: Reading passage",
+      "content": "<div data-oet-reader data-oet-word-aois><div data-oet-page-mount></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">Seeing Peter slowly advancing</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">upon him through the air with</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">dagger poised, he sprang upon</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">the bulwarks to cast himself</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">into the sea. He did not know</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">that the crocodile was waiting</span></div></template>\n<template data-oet-page=\"3\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">for him; for we purposely</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">stopped the clock that this</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">knowledge might be spared him:</span></div></template>\n<template data-oet-page=\"4\"><div class=\"oet-reading oet-lines-2\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">a little mark of respect from</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">us at the end.</span></div></template>\n</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row. Word AOIs are measured automatically from the visible text by the browser on every page visit. Keep the data-oet-word-aois attribute enabled. Line assignment regions cover whole viewport thirds; two-line pages leave the middle third unassigned. Uses study-supplied Cascadia Mono regular, not the participant's installed fonts."
+    },
+    "p6-page1-fix": {
+      "id": "p6-page1-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Reading start",
+      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "700"
+    },
+    "p6-question": {
+      "id": "p6-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Did he know the crocodile was waiting for him?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "no"
+    },
+    "p10": {
+      "id": "p10",
+      "type": "lab.flow.Sequence",
+      "title": "Provo item 10",
+      "children": [
+        "p10-drift",
+        "p10-page1-fix",
+        "p10-reader",
+        "p10-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "provo_item_id",
+          "value": "10",
+          "type": "number"
+        },
+        {
+          "name": "source_corpus",
+          "value": "Provo",
+          "type": "string"
+        },
+        {
+          "name": "page_count",
+          "value": "3",
+          "type": "number"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "p10-reader": {
+      "id": "p10-reader",
+      "type": "lab.html.Screen",
+      "title": "OET: Reading passage",
+      "content": "<div data-oet-reader data-oet-word-aois><div data-oet-page-mount></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">A clergyman remarked to him,</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">\"The Lord is on our side.\" I am</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">not at all concerned about</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">that, replied Mr. Lincoln; \"for</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">I know that the Lord is always</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">on the side of the right. But</span></div></template>\n<template data-oet-page=\"3\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">it is my constant anxiety and</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">prayer that I and this nation</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">should be on the Lord's side.\"</span></div></template>\n</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row. Word AOIs are measured automatically from the visible text by the browser on every page visit. Keep the data-oet-word-aois attribute enabled. Line assignment regions cover whole viewport thirds; two-line pages leave the middle third unassigned. Uses study-supplied Cascadia Mono regular, not the participant's installed fonts."
+    },
+    "p10-page1-fix": {
+      "id": "p10-page1-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Reading start",
+      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "700"
+    },
+    "p10-question": {
+      "id": "p10-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Was Lincoln's main concern that the Lord should be on their side?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "no"
+    },
+    "p22": {
+      "id": "p22",
+      "type": "lab.flow.Sequence",
+      "title": "Provo item 22",
+      "children": [
+        "p22-drift",
+        "p22-page1-fix",
+        "p22-reader",
+        "p22-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "provo_item_id",
+          "value": "22",
+          "type": "number"
+        },
+        {
+          "name": "source_corpus",
+          "value": "Provo",
+          "type": "string"
+        },
+        {
+          "name": "page_count",
+          "value": "4",
+          "type": "number"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "p22-reader": {
+      "id": "p22-reader",
+      "type": "lab.html.Screen",
+      "title": "OET: Reading passage",
+      "content": "<div data-oet-reader data-oet-word-aois><div data-oet-page-mount></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">Not only smoke came out of it.</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">There came also children's</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">voices, for so safe did the</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">boys feel in their hiding-place</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">that they were gaily</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">chattering. The pirates</span></div></template>\n<template data-oet-page=\"3\"><div class=\"oet-reading oet-lines-2\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">listened grimly, and then</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">replaced the mushroom. They</span></div></template>\n<template data-oet-page=\"4\"><div class=\"oet-reading oet-lines-2\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">looked around them and noted</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">the holes in the seven trees.</span></div></template>\n</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row. Word AOIs are measured automatically from the visible text by the browser on every page visit. Keep the data-oet-word-aois attribute enabled. Line assignment regions cover whole viewport thirds; two-line pages leave the middle third unassigned. Uses study-supplied Cascadia Mono regular, not the participant's installed fonts."
+    },
+    "p22-page1-fix": {
+      "id": "p22-page1-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Reading start",
+      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "700"
+    },
+    "p22-question": {
+      "id": "p22-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Did the pirates hear children's voices?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "yes"
+    },
+    "p44": {
+      "id": "p44",
+      "type": "lab.flow.Sequence",
+      "title": "Provo item 44",
+      "children": [
+        "p44-drift",
+        "p44-page1-fix",
+        "p44-reader",
+        "p44-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "provo_item_id",
+          "value": "44",
+          "type": "number"
+        },
+        {
+          "name": "source_corpus",
+          "value": "Provo",
+          "type": "string"
+        },
+        {
+          "name": "page_count",
+          "value": "4",
+          "type": "number"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "p44-reader": {
+      "id": "p44-reader",
+      "type": "lab.html.Screen",
+      "title": "OET: Reading passage",
+      "content": "<div data-oet-reader data-oet-word-aois><div data-oet-page-mount></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">The first step to be taken in</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">studying the history of our</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">country is to form some clear</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">and proper conception of the</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">characteristics and condition</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">of the territory which is now</span></div></template>\n<template data-oet-page=\"3\"><div class=\"oet-reading oet-lines-2\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">occupied by the American</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">people, as it existed when</span></div></template>\n<template data-oet-page=\"4\"><div class=\"oet-reading oet-lines-2\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">first discovered and explored</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">by Europeans.</span></div></template>\n</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row. Word AOIs are measured automatically from the visible text by the browser on every page visit. Keep the data-oet-word-aois attribute enabled. Line assignment regions cover whole viewport thirds; two-line pages leave the middle third unassigned. Uses study-supplied Cascadia Mono regular, not the participant's installed fonts."
+    },
+    "p44-page1-fix": {
+      "id": "p44-page1-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Reading start",
+      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "700"
+    },
+    "p44-question": {
+      "id": "p44-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Does the passage suggest beginning with the historical condition of the territory?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "yes"
+    },
+    "p50": {
+      "id": "p50",
+      "type": "lab.flow.Sequence",
+      "title": "Provo item 50",
+      "children": [
+        "p50-drift",
+        "p50-page1-fix",
+        "p50-reader",
+        "p50-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "provo_item_id",
+          "value": "50",
+          "type": "number"
+        },
+        {
+          "name": "source_corpus",
+          "value": "Provo",
+          "type": "string"
+        },
+        {
+          "name": "page_count",
+          "value": "4",
+          "type": "number"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "p50-reader": {
+      "id": "p50-reader",
+      "type": "lab.html.Screen",
+      "title": "OET: Reading passage",
+      "content": "<div data-oet-reader data-oet-word-aois><div data-oet-page-mount></div>\n<template data-oet-page=\"1\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">When the new world was first</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">discovered it was found to be,</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">like the old, well stocked with</span></div></template>\n<template data-oet-page=\"2\"><div class=\"oet-reading oet-lines-3\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">plants and animals, and</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">inhabited by a great many</span><span class=\"oet-reading-line\" data-oet-region=\"line-3\">tribes and nations of men; and</span></div></template>\n<template data-oet-page=\"3\"><div class=\"oet-reading oet-lines-2\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">yet the plants and animals, if</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">not the men, were all</span></div></template>\n<template data-oet-page=\"4\"><div class=\"oet-reading oet-lines-2\" data-oet-region=\"passage\"><span class=\"oet-reading-line\" data-oet-region=\"line-1\">essentially different from</span><span class=\"oet-reading-line\" data-oet-region=\"line-2\">those known in the old world.</span></div></template>\n</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Edit the text within each template[data-oet-page]. Maintain 2 or 3 lines and max 31 characters per line. Left/Right Arrow moves within the passage. Each page visit gets a distinct gaze ID and behavioral row. Word AOIs are measured automatically from the visible text by the browser on every page visit. Keep the data-oet-word-aois attribute enabled. Line assignment regions cover whole viewport thirds; two-line pages leave the middle third unassigned. Uses study-supplied Cascadia Mono regular, not the participant's installed fonts."
+    },
+    "p50-page1-fix": {
+      "id": "p50-page1-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Reading start",
+      "content": "<div class=\"oet-read-fix\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "700"
+    },
+    "p50-question": {
+      "id": "p50-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Were the plants and animals essentially the same as those in the old world?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "no"
+    },
+    "reading-block": {
+      "id": "reading-block",
+      "type": "lab.flow.Sequence",
+      "title": "Provo passages (random order)",
+      "children": [
+        "p4",
+        "p5",
+        "p6",
+        "p7",
+        "p10",
+        "p20",
+        "p22",
+        "p37",
+        "p44",
+        "p50"
+      ],
+      "shuffle": true,
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "All ten passages are presented once, in a fresh random order. Each passage retains its fixation cue, ordered reading pages, and comprehension question."
+    },
+    "p4-drift": {
+      "id": "p4-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "p5-drift": {
+      "id": "p5-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "p6-drift": {
+      "id": "p6-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "p7-drift": {
+      "id": "p7-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "p10-drift": {
+      "id": "p10-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "p20-drift": {
+      "id": "p20-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "p22-drift": {
+      "id": "p22-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "p37-drift": {
+      "id": "p37-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "p44-drift": {
+      "id": "p44-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "p50-drift": {
+      "id": "p50-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    }
+  },
+  "files": {
+    "files": {
+      "index.html": {
+        "content": "data:text/html,%3C!doctype%20html%3E%0A%3Chtml%20lang%3D%22en%22%3E%3Chead%3E%3Cmeta%20charset%3D%22utf-8%22%3E%3Cmeta%20name%3D%22viewport%22%20content%3D%22width%3Ddevice-width%2C%20initial-scale%3D1%22%3E%3Ctitle%3EOpenEyeTrack%20lab.js%20experiment%3C%2Ftitle%3E%0A%24%7B%20header%20%7D%0A%3C%2Fhead%3E%3Cbody%3E%3Cdiv%20class%3D%22container%20fullscreen%22%20data-labjs-section%3D%22main%22%3E%3Cmain%20class%3D%22content-vertical-center%20content-horizontal-center%22%3E%3Cp%3ELoading%20experiment%E2%80%A6%3C%2Fp%3E%3C%2Fmain%3E%3C%2Fdiv%3E%3C%2Fbody%3E%3C%2Fhtml%3E",
+        "source": "library"
+      },
+      "style.css": {
+        "content": "data:text/css,%40font-face%7Bfont-family%3A%22OET%20Cascadia%20Mono%22%3Bsrc%3Aurl(%22https%3A%2F%2Fmartin-vasilev.github.io%2FOpenEyeTrack%2Fintegrations%2Flabjs%2Ftemplates%2Ffonts%2Fcascadia-mono-latin-400-normal.woff2%22)%20format(%22woff2%22)%3Bfont-weight%3A400%3Bfont-style%3Anormal%3Bfont-display%3Ablock%3B%7D%20body%20%7Bbackground%3A%23f4f6f8%3Bcolor%3A%23172033%3B%7D%20.oet-instruction%7Bposition%3Afixed%3Binset%3A0%3Bdisplay%3Agrid%3Bplace-items%3Acenter%3Btext-align%3Acenter%3Bpadding%3A5vw%3Bfont%3A24px%20system-ui%3B%7D%20.oet-instruction%3Ediv%7Bmax-width%3A900px%3B%7D%20.oet-cross%7Bposition%3Afixed%3Bleft%3A50%25%3Btop%3A50%25%3Btransform%3Atranslate(-50%25%2C-50%25)%3Bfont%3A700%2064px%20Arial%2Csans-serif%3Bcolor%3A%23172033%3B%7D%20.oet-reading%7Bposition%3Afixed%3Bleft%3A8vw%3Btop%3A0%3Bwidth%3A84vw%3Bheight%3A100vh%3Bfont-family%3A%22OET%20Cascadia%20Mono%22%2Cmonospace%3Bfont-size%3Amin(52px%2C4.35vw%2C8vh)%3Bfont-weight%3A400%3Bline-height%3A1.3%3Bcolor%3A%23172033%3B%7D%20.oet-reading-line%7Bposition%3Aabsolute%3Bleft%3A0%3Bdisplay%3Ablock%3Bwidth%3Amax-content%3Bwhite-space%3Apre%3Bmargin%3A0%3Btransform%3AtranslateY(-50%25)%3B%7D%20.oet-reading-line%3Anth-child(1)%7Btop%3A16.666667%25%3B%7D%20.oet-reading-line%3Anth-child(2)%7Btop%3A50%25%3B%7D%20.oet-reading-line%3Anth-child(3)%2C.oet-lines-2%20.oet-reading-line%3Anth-child(2)%7Btop%3A83.333333%25%3B%7D%20.oet-read-fix%7Bposition%3Afixed%3Bleft%3A8vw%3Btop%3A16.666667vh%3Btransform%3AtranslateY(-50%25)%3Bfont%3A400%20min(52px%2C4.35vw%2C8vh)%2F1.3%20%22OET%20Cascadia%20Mono%22%2Cmonospace%3B%7D%20.oet-reading%2C.oet-read-fix%7Bfont-kerning%3Anone%3Bfont-variant-ligatures%3Anone%3Bfont-feature-settings%3A%22liga%22%200%2C%22calt%22%200%2C%22clig%22%200%3Bfont-synthesis%3Anone%3Bletter-spacing%3A0%3Bword-spacing%3A0%3B%7D",
+        "source": "library"
+      }
+    },
+    "bundledFiles": {
+      "lib/lab.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.js.map": {
+        "type": "text/plain"
+      },
+      "lib/lab.fallback.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.legacy.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.legacy.js.map": {
+        "type": "text/plain"
+      },
+      "lib/lab.css": {
+        "type": "text/css"
+      },
+      "lib/loading.svg": {
+        "type": "image/svg+xml"
+      }
+    }
+  }
+}

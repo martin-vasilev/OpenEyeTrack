@@ -1,0 +1,39 @@
+# Development and release workflow
+
+## Branches and channels
+
+main is the tested stable baseline; dev starts from the same history and is the active development branch. Use short-lived feature branches and pull requests for risky experiments. Keep the previous lab.js and runtime integration branches as history.
+
+Stable URLs: /OpenEyeTrack/, /OpenEyeTrack/sdk/0.3.0/, /OpenEyeTrack/integrations/labjs/templates/.
+
+Preview URLs: /OpenEyeTrack/dev/, /OpenEyeTrack/dev/sdk/0.3.0/, /OpenEyeTrack/dev/integrations/labjs/templates/.
+
+The Pages workflow checks out main for the stable app, SDK and templates, and dev (or a manually selected authorised branch) for the preview. Preview template copies point to the preview adapter and SDK; stable copies do not. The stable channel can still change on a new main release: archive a complete SDK and experiment on your study host for reproducibility. Do not rely on a query-string adapter version as an immutable release.
+
+## Run locally
+
+Node.js 22 and a desktop browser with webcam, WebAssembly and Worker support.
+
+```sh
+npm install
+npm run dev
+npm run typecheck
+node integrations/labjs/adapter.test.mjs
+npm run test:sdk
+npm run package:sdk
+npm run verify:sdk-package
+npm run build
+```
+
+For a production-equivalent local build, provision public/models, public/ort and public/mediapipe/wasm using the Pages workflow or npm run prepare:dev-assets. Then npm run preview. See [SDK packaging and portable kit](sdk.md).
+
+## Release gates
+
+1. Pass TypeScript, adapter tests, SDK smoke tests, distributable verification, portable kit verification and app build.
+2. Run physical webcam tests with matching calibration, task, viewport and camera; verify exports, IDs, latency and data loss.
+3. Check release notes, preserve the exact commit and confirm the deployment environment authorises the target branch.
+4. Verify both stable and preview URLs after Pages deployment. Test actual experiment-server submission separately.
+
+## Optimisation roadmap
+
+Keep gaze algorithms unchanged in the stable channel. On dev, first measure asynchronous scheduling: camera rows vs fresh ELG results, sequence gaps, acquisition-to-processing latency and estimate age. Add an opt-in result-driven recording experiment, then compare filter behaviour and stimulus timestamp association. Next examine acquisition scheduling, duplicate filtering, crop readback and competing MediaPipe/ONNX workloads. Use repeated matched recordings and independent timing/accuracy validation before promoting changes.

@@ -1,0 +1,798 @@
+{
+  "version": [
+    20,
+    2,
+    4
+  ],
+  "components": {
+    "1": {
+      "id": "1",
+      "type": "lab.html.Screen",
+      "title": "Instructions",
+      "content": "<main class=\"oet-instruction\"><div><h2>OpenEyeTrack – Scene viewing</h2><p>Look at the cross, then explore each image naturally. Each image stays on screen for five seconds.</p><p>After each image, answer a simple Yes/No question using Y or N.</p><p>Press Space to begin webcam setup.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "continue",
+          "event": "keypress",
+          "target": "",
+          "filter": "Space"
+        }
+      ],
+      "messageHandlers": []
+    },
+    "4": {
+      "id": "4",
+      "type": "lab.html.Screen",
+      "title": "Completion",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "content": "<main class=\"content-vertical-center content-horizontal-center\"><div><h2>Finished</h2><p>The experiment will now close the camera and save its records.</p></div></main>",
+      "timeout": "1000"
+    },
+    "5": {
+      "id": "5",
+      "type": "lab.html.Screen",
+      "title": "OET: Setup",
+      "files": [],
+      "parameters": [
+        {
+          "name": "calibrationPreset",
+          "value": "medium",
+          "type": "string"
+        },
+        {
+          "name": "calibrationPoints",
+          "value": "13",
+          "type": "number"
+        },
+        {
+          "name": "calibrationRuns",
+          "value": "3",
+          "type": "number"
+        },
+        {
+          "name": "calibrationRetry",
+          "value": "progressive",
+          "type": "string"
+        },
+        {
+          "name": "calibrationQualityGate",
+          "value": "true",
+          "type": "boolean"
+        },
+        {
+          "name": "maxValidationPx",
+          "value": "100",
+          "type": "number"
+        },
+        {
+          "name": "maxPointErrorPx",
+          "value": "200",
+          "type": "number"
+        },
+        {
+          "name": "maxPrecisionPx",
+          "value": "25",
+          "type": "number"
+        },
+        {
+          "name": "maxDataLoss",
+          "value": "0.2",
+          "type": "number"
+        },
+        {
+          "name": "maxAttempts",
+          "value": "3",
+          "type": "number"
+        },
+        {
+          "name": "operatingMode",
+          "value": "normal",
+          "type": "string"
+        },
+        {
+          "name": "recordingProfile",
+          "value": "standard",
+          "type": "string"
+        },
+        {
+          "name": "compactData",
+          "value": "true",
+          "type": "boolean"
+        },
+        {
+          "name": "timingDiagnostics",
+          "value": "false",
+          "type": "boolean"
+        },
+        {
+          "name": "gazeDecimalPlaces",
+          "value": "-1",
+          "type": "number"
+        },
+        {
+          "name": "driftCheckEnabled",
+          "value": "false",
+          "type": "boolean"
+        },
+        {
+          "name": "driftCheckLayout",
+          "value": "spatial5",
+          "type": "string"
+        },
+        {
+          "name": "driftCheckEvery",
+          "value": "2",
+          "type": "number"
+        },
+        {
+          "name": "driftSettleMs",
+          "value": "700",
+          "type": "number"
+        },
+        {
+          "name": "driftSampleMs",
+          "value": "1000",
+          "type": "number"
+        },
+        {
+          "name": "driftMaxErrorPx",
+          "value": "100",
+          "type": "number"
+        },
+        {
+          "name": "driftMaxPrecisionPx",
+          "value": "25",
+          "type": "number"
+        },
+        {
+          "name": "driftMinValidFraction",
+          "value": "0.8",
+          "type": "number"
+        },
+        {
+          "name": "driftMinValidSamples",
+          "value": "10",
+          "type": "number"
+        },
+        {
+          "name": "headRealignmentEnabled",
+          "value": "false",
+          "type": "boolean"
+        },
+        {
+          "name": "headMaxDistance",
+          "value": "3",
+          "type": "number"
+        },
+        {
+          "name": "headMaxTranslation",
+          "value": "0.03",
+          "type": "number"
+        },
+        {
+          "name": "headMaxScaleChange",
+          "value": "0.08",
+          "type": "number"
+        },
+        {
+          "name": "headMaxYawDeg",
+          "value": "5",
+          "type": "number"
+        },
+        {
+          "name": "headMaxPitchDeg",
+          "value": "5",
+          "type": "number"
+        },
+        {
+          "name": "headMaxRollDeg",
+          "value": "5",
+          "type": "number"
+        },
+        {
+          "name": "headMovementDurationMs",
+          "value": "1000",
+          "type": "number"
+        },
+        {
+          "name": "headRealignmentHoldMs",
+          "value": "1000",
+          "type": "number"
+        },
+        {
+          "name": "headRealignmentTimeoutMs",
+          "value": "30000",
+          "type": "number"
+        },
+        {
+          "name": "driftCheckAfterRealignment",
+          "value": "true",
+          "type": "boolean"
+        },
+        {
+          "name": "headRealignmentGuide",
+          "value": "outline",
+          "type": "string"
+        },
+        {
+          "name": "calibrationTargetProgress",
+          "value": "none",
+          "type": "string"
+        },
+        {
+          "name": "blinkDetection",
+          "value": "true",
+          "type": "boolean"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": [],
+      "content": "<main class=\"content-vertical-center content-horizontal-center\"><p>Preparing webcam calibration…</p></main>",
+      "_tab": "Parameters",
+      "notes": "OpenEyeTrack calibration settings (researcher only)\nChoose calibrationPreset: quick (9 × 2), medium (13 × 3), full (13 × 5), or custom.\nIn custom mode choose calibrationPoints: 5, 9, 13, 15 or 25; calibrationRuns: 1–5.\ncalibrationRetry: progressive, same, quick, medium, full, or custom.\nKeep the point and run parameters numerical. The quality gate still applies.\nQuality gate (numerical settings): maxValidationPx = mean error; maxPointErrorPx = worst target; maxPrecisionPx = RMS sample-to-sample precision (all CSS px). maxDataLoss is a fraction (0.2 = 20%); maxAttempts is the total number of attempts. All criteria must pass. For coarse demo tasks, consider 150 px mean and 300 px maximum target error.\ncalibrationQualityGate (Boolean): true enforces the thresholds; false records validation results but does not block on quality thresholds. Successful model fitting, usable validation and stable viewport remain required. The chosen setting and any bypass are saved in metadata.\nRecording: standard (gaze and quality), extended (+ pupil/head/eye features), diagnostic (+ SDK pipeline fields). compactData true stores compact tables; timingDiagnostics true enables browser frame/long-task probes independently. gazeDecimalPlaces -1 preserves full precision; 0–10 rounds gaze coordinates only. All profiles retain markers, AOIs, geometry changes and calibration metadata.\nDrift checks: enable driftCheckEnabled; driftCheckLayout = center, vertical3, horizontal3, spatial5, spatial7. driftCheckEvery = positive integer N (check before eligible units 1, 1+N, 1+2N...). Eligible units are whole passages, experimental saccade trials (not practice), or scenes depending on the template. Each target has driftSettleMs and driftSampleMs. Quality flags use driftMaxErrorPx, driftMaxPrecisionPx, driftMinValidFraction and driftMinValidSamples. Failed checks are recorded, not corrected or used to block progression. Gaze recording remains continuous.\nHead realignment: headRealignmentEnabled enables sustained-displacement monitoring and local mesh realignment before the next complete passage/trial/scene. Thresholds are relative to the accepted calibration pose: headMaxTranslation is a fraction of camera image width/height, headMaxScaleChange is relative apparent face-width change, angles are degrees, headMaxDistance is robust-SD distance. Any threshold exceeded for headMovementDurationMs triggers a pending check. Recovery uses 80% of these limits for headRealignmentHoldMs. On timeout or participant skip, continue with a flagged event. driftCheckAfterRealignment forces a drift check after successful alignment even if normal scheduled drift checks are disabled. No automatic gaze correction or recalibration.\nheadRealignmentGuide: outline (default, amber face contour and six blue alignment anchors), sparse (six anchors only), or mesh (dense landmarks). All styles use the same pose thresholds.\nThe SDK displays six illustrated preparation tips before requesting camera access. No additional component is required."
+    },
+    "root": {
+      "id": "root",
+      "type": "lab.flow.Sequence",
+      "title": "root",
+      "children": [
+        "1",
+        "5",
+        "scene-block",
+        "4"
+      ],
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "plugins": [
+        {
+          "type": "lab.plugins.Metadata"
+        }
+      ],
+      "metadata": {
+        "title": "OpenEyeTrack – Scene viewing",
+        "description": "Six original vector scenes, free viewing for five seconds, followed by recognition questions. Coarse region geometry recorded automatically. Demonstration only, not a validated experimental instrument. Add study-specific consent before participant testing. Optional scheduled drift checks with one, horizontal/vertical three, five or seven targets; measurements only. Optional head-pose realignment at experimental-unit boundaries; local reference mesh only.",
+        "repository": "https://github.com/martin-vasilev/OpenEyeTrack",
+        "contributors": "OpenEyeTrack"
+      },
+      "messageHandlers": [
+        {
+          "title": "OpenEyeTrack: load and attach",
+          "message": "after:prepare",
+          "code": "const { OpenEyeTrackLabAdapter } = await import('https://martin-vasilev.github.io/OpenEyeTrack/integrations/labjs/adapter.mjs?v=0.4.19');\nconst setup = this.options.content.find(c => c.options.title === 'OET: Setup');\nif (!setup) throw new Error('Missing OET: Setup component');\nconst calibration = setup.parameters;\nthis.oet = new OpenEyeTrackLabAdapter({\n  // Edit the OET: Setup open-box (Parameters) panel; custom counts are used only in custom mode.\n  head: {\n    enabled: calibration.headRealignmentEnabled ?? false,\n    guide: calibration.headRealignmentGuide ?? 'outline',\n    maxDistance: calibration.headMaxDistance ?? 3,\n    maxTranslation: calibration.headMaxTranslation ?? 0.03,\n    maxScaleChange: calibration.headMaxScaleChange ?? 0.08,\n    maxYawDeg: calibration.headMaxYawDeg ?? 5,\n    maxPitchDeg: calibration.headMaxPitchDeg ?? 5,\n    maxRollDeg: calibration.headMaxRollDeg ?? 5,\n    movementMs: calibration.headMovementDurationMs ?? 1000,\n    holdMs: calibration.headRealignmentHoldMs ?? 1000,\n    timeoutMs: calibration.headRealignmentTimeoutMs ?? 30000,\n    driftAfter: calibration.driftCheckAfterRealignment ?? true\n  },\n  drift: {\n    enabled: calibration.driftCheckEnabled ?? false,\n    layout: calibration.driftCheckLayout ?? 'vertical3',\n    every: calibration.driftCheckEvery ?? 1,\n    settleMs: calibration.driftSettleMs ?? 700,\n    sampleMs: calibration.driftSampleMs ?? 1000,\n    maxErrorPx: calibration.driftMaxErrorPx ?? 100,\n    maxPrecisionPx: calibration.driftMaxPrecisionPx ?? 25,\n    minValidFraction: calibration.driftMinValidFraction ?? 0.8,\n    minValidSamples: calibration.driftMinValidSamples ?? 10\n  },\n  calibrationTargetProgress: calibration.calibrationTargetProgress ?? 'none',\n  preset: calibration.calibrationPreset,\n  customCalibration: {\n    points: calibration.calibrationPoints,\n    repetitions: calibration.calibrationRuns\n  },\n  retryPreset: calibration.calibrationRetry,\n  calibrationQualityGate: calibration.calibrationQualityGate ?? true,\n  maxAttempts: calibration.maxAttempts ?? 3,\n  maxValidationPx: calibration.maxValidationPx ?? 100,\n  maxPointErrorPx: calibration.maxPointErrorPx ?? 200,\n  maxPrecisionPx: calibration.maxPrecisionPx ?? 25,\n  maxDataLoss: calibration.maxDataLoss ?? 0.2,\n  operatingMode: calibration.operatingMode ?? (calibration.recordingProfile === 'diagnostic' ? 'dev' : 'normal'),\n  blinkDetection: calibration.blinkDetection ?? true,\n  recordingProfile: calibration.recordingProfile ?? 'standard',\n  compactData: calibration.compactData ?? true,\n  timingDiagnostics: calibration.timingDiagnostics ?? false,\n  gazeDecimalPlaces: calibration.gazeDecimalPlaces ?? -1,\n  titlePrefix: 'ET:',\n  // sdkBase: './openeyetrack/', // If SDK assets are bundled locally\n});\nthis.oet.attach(this);"
+        },
+        {
+          "title": "OpenEyeTrack: save and close",
+          "message": "end",
+          "code": "await this.oet.finish(this.options.datastore);"
+        }
+      ]
+    },
+    "scene-park": {
+      "id": "scene-park",
+      "type": "lab.flow.Sequence",
+      "title": "park",
+      "children": [
+        "scene-park-drift",
+        "scene-park-fix",
+        "scene-park-view",
+        "scene-park-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "image_id",
+          "value": "park",
+          "type": "string"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "scene-park-fix": {
+      "id": "scene-park-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Fixation",
+      "content": "<div class=\"oet-cross\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "800"
+    },
+    "scene-park-view": {
+      "id": "scene-park-view",
+      "type": "lab.html.Screen",
+      "title": "ET: View image",
+      "content": "<div class=\"oet-scene\" data-oet-region=\"image\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 900 500\" role=\"img\" aria-label=\"Illustrated scene\"><rect width=\"900\" height=\"500\" fill=\"#b6d9ea\"/><rect y=\"250\" width=\"900\" height=\"250\" fill=\"#a9c98b\"/><path d=\"M0 500 L270 260 L430 260 L630 500Z\" fill=\"#ddc4a2\"/><circle cx=\"755\" cy=\"75\" r=\"42\" fill=\"#f5d47e\"/><rect x=\"181\" y=\"190\" width=\"18\" height=\"110\" rx=\"3\" fill=\"#785841\"/><circle cx=\"190\" cy=\"175\" r=\"55\" fill=\"#54834d\"/><circle cx=\"155\" cy=\"194\" r=\"33\" fill=\"#609456\"/><circle cx=\"220\" cy=\"185\" r=\"36\" fill=\"#79a75d\"/><rect x=\"691\" y=\"200\" width=\"18\" height=\"110\" rx=\"3\" fill=\"#785841\"/><circle cx=\"700\" cy=\"185\" r=\"55\" fill=\"#54834d\"/><circle cx=\"665\" cy=\"204\" r=\"33\" fill=\"#609456\"/><circle cx=\"730\" cy=\"195\" r=\"36\" fill=\"#79a75d\"/><g transform=\"translate(480 380)\" stroke=\"#26394a\" stroke-width=\"9\" fill=\"none\" stroke-linecap=\"round\"><circle cx=\"0\" cy=\"0\" r=\"38\"/><circle cx=\"112\" cy=\"0\" r=\"38\"/><path d=\"M0 0 L38 -70 L73 0 Z M73 0 L112 0 L92 -87 M38 -70 H87 M26 -75 H51 M92 -87 H116\"/></g></svg><div class=\"oet-half oet-left\" data-oet-region=\"left-half\"></div><div class=\"oet-half oet-right\" data-oet-region=\"right-half\"></div></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "5000"
+    },
+    "scene-park-question": {
+      "id": "scene-park-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Was there a bicycle?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "yes"
+    },
+    "scene-desk": {
+      "id": "scene-desk",
+      "type": "lab.flow.Sequence",
+      "title": "desk",
+      "children": [
+        "scene-desk-drift",
+        "scene-desk-fix",
+        "scene-desk-view",
+        "scene-desk-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "image_id",
+          "value": "desk",
+          "type": "string"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "scene-desk-fix": {
+      "id": "scene-desk-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Fixation",
+      "content": "<div class=\"oet-cross\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "800"
+    },
+    "scene-desk-view": {
+      "id": "scene-desk-view",
+      "type": "lab.html.Screen",
+      "title": "ET: View image",
+      "content": "<div class=\"oet-scene\" data-oet-region=\"image\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 900 500\" role=\"img\" aria-label=\"Illustrated scene\"><rect width=\"900\" height=\"500\" fill=\"#ddd3c6\"/><rect y=\"230\" width=\"900\" height=\"270\" fill=\"#af8562\"/><rect x=\"70\" y=\"45\" width=\"250\" height=\"145\" fill=\"#b2d3e1\" stroke=\"#f7f0de\" stroke-width=\"14\"/><path d=\"M195 45 V190 M70 117 H320\" stroke=\"#f7f0de\" stroke-width=\"8\"/><g transform=\"translate(160 300)\"><rect width=\"170\" height=\"106\" rx=\"5\" fill=\"#a94e43\"/><path d=\"M12 17 H158 V96 H12 Z\" fill=\"#f1e5c9\"/><path d=\"M85 17 V96 M23 30 H70 M100 30 H148 M23 42 H70 M100 42 H148 M23 54 H70 M100 54 H148\" stroke=\"#a99778\" stroke-width=\"3\"/></g><g transform=\"translate(650 270)\"><rect x=\"75\" y=\"18\" width=\"45\" height=\"55\" rx=\"20\" fill=\"none\" stroke=\"#426a88\" stroke-width=\"12\"/><rect width=\"90\" height=\"96\" rx=\"12\" fill=\"#719cb6\"/><ellipse cx=\"45\" cy=\"8\" rx=\"39\" ry=\"8\" fill=\"#5c4033\"/></g><rect x=\"440\" y=\"345\" width=\"10\" height=\"110\" rx=\"5\" transform=\"rotate(40 445 400)\" fill=\"#dfb34b\"/></svg><div class=\"oet-half oet-left\" data-oet-region=\"left-half\"></div><div class=\"oet-half oet-right\" data-oet-region=\"right-half\"></div></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "5000"
+    },
+    "scene-desk-question": {
+      "id": "scene-desk-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Was there a telephone?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "no"
+    },
+    "scene-beach": {
+      "id": "scene-beach",
+      "type": "lab.flow.Sequence",
+      "title": "beach",
+      "children": [
+        "scene-beach-drift",
+        "scene-beach-fix",
+        "scene-beach-view",
+        "scene-beach-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "image_id",
+          "value": "beach",
+          "type": "string"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "scene-beach-fix": {
+      "id": "scene-beach-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Fixation",
+      "content": "<div class=\"oet-cross\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "800"
+    },
+    "scene-beach-view": {
+      "id": "scene-beach-view",
+      "type": "lab.html.Screen",
+      "title": "ET: View image",
+      "content": "<div class=\"oet-scene\" data-oet-region=\"image\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 900 500\" role=\"img\" aria-label=\"Illustrated scene\"><rect width=\"900\" height=\"500\" fill=\"#bce0ee\"/><rect y=\"195\" width=\"900\" height=\"150\" fill=\"#72aec7\"/><path d=\"M0 320 Q250 290 450 340 T900 325 V500 H0 Z\" fill=\"#ecd3a2\"/><circle cx=\"710\" cy=\"75\" r=\"48\" fill=\"#f2ca66\"/><path d=\"M140 255 L260 255 L222 290 H175Z\" fill=\"#b16a50\"/><path d=\"M200 250 V140 L260 240 H200Z\" fill=\"#fff7dd\"/><path d=\"M610 380 L630 190\" stroke=\"#785841\" stroke-width=\"9\"/><path d=\"M520 220 Q630 80 740 220Z\" fill=\"#cb5a4d\"/><path d=\"M630 130 Q580 170 570 220 H690 Q670 170 630 130Z\" fill=\"#fff0d7\"/></svg><div class=\"oet-half oet-left\" data-oet-region=\"left-half\"></div><div class=\"oet-half oet-right\" data-oet-region=\"right-half\"></div></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "5000"
+    },
+    "scene-beach-question": {
+      "id": "scene-beach-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Was there a beach umbrella?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "yes"
+    },
+    "scene-street": {
+      "id": "scene-street",
+      "type": "lab.flow.Sequence",
+      "title": "street",
+      "children": [
+        "scene-street-drift",
+        "scene-street-fix",
+        "scene-street-view",
+        "scene-street-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "image_id",
+          "value": "street",
+          "type": "string"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "scene-street-fix": {
+      "id": "scene-street-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Fixation",
+      "content": "<div class=\"oet-cross\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "800"
+    },
+    "scene-street-view": {
+      "id": "scene-street-view",
+      "type": "lab.html.Screen",
+      "title": "ET: View image",
+      "content": "<div class=\"oet-scene\" data-oet-region=\"image\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 900 500\" role=\"img\" aria-label=\"Illustrated scene\"><rect width=\"900\" height=\"500\" fill=\"#b9d8e5\"/><rect y=\"345\" width=\"900\" height=\"155\" fill=\"#747c82\"/><rect x=\"65\" y=\"125\" width=\"290\" height=\"220\" fill=\"#d6b08e\"/><rect x=\"380\" y=\"100\" width=\"360\" height=\"245\" fill=\"#c9a18c\"/><g fill=\"#738c9d\"><rect x=\"105\" y=\"170\" width=\"95\" height=\"70\"/><rect x=\"230\" y=\"170\" width=\"95\" height=\"70\"/><rect x=\"430\" y=\"150\" width=\"100\" height=\"75\"/><rect x=\"580\" y=\"150\" width=\"100\" height=\"75\"/></g><path d=\"M480 395 L525 337 H665 L720 395Z\" fill=\"#c24f46\"/><rect x=\"455\" y=\"390\" width=\"290\" height=\"65\" rx=\"22\" fill=\"#c24f46\"/><circle cx=\"520\" cy=\"452\" r=\"24\" fill=\"#25343c\"/><circle cx=\"680\" cy=\"452\" r=\"24\" fill=\"#25343c\"/><path d=\"M0 477 H900\" stroke=\"#eee7ce\" stroke-width=\"6\" stroke-dasharray=\"60 55\"/></svg><div class=\"oet-half oet-left\" data-oet-region=\"left-half\"></div><div class=\"oet-half oet-right\" data-oet-region=\"right-half\"></div></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "5000"
+    },
+    "scene-street-question": {
+      "id": "scene-street-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Was there a train?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "no"
+    },
+    "scene-kitchen": {
+      "id": "scene-kitchen",
+      "type": "lab.flow.Sequence",
+      "title": "kitchen",
+      "children": [
+        "scene-kitchen-drift",
+        "scene-kitchen-fix",
+        "scene-kitchen-view",
+        "scene-kitchen-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "image_id",
+          "value": "kitchen",
+          "type": "string"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "scene-kitchen-fix": {
+      "id": "scene-kitchen-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Fixation",
+      "content": "<div class=\"oet-cross\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "800"
+    },
+    "scene-kitchen-view": {
+      "id": "scene-kitchen-view",
+      "type": "lab.html.Screen",
+      "title": "ET: View image",
+      "content": "<div class=\"oet-scene\" data-oet-region=\"image\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 900 500\" role=\"img\" aria-label=\"Illustrated scene\"><rect width=\"900\" height=\"500\" fill=\"#e4e0d8\"/><g stroke=\"#c2bfb4\" stroke-width=\"2\"><path d=\"M0 0 V330\"/><path d=\"M120 0 V330\"/><path d=\"M240 0 V330\"/><path d=\"M360 0 V330\"/><path d=\"M480 0 V330\"/><path d=\"M600 0 V330\"/><path d=\"M720 0 V330\"/><path d=\"M840 0 V330\"/><path d=\"M0 110 H900 M0 220 H900\"/></g><rect y=\"330\" width=\"900\" height=\"170\" fill=\"#baa083\"/><g transform=\"translate(150 200)\"><path d=\"M120 30 Q185 -5 174 105\" stroke=\"#697d81\" stroke-width=\"17\" fill=\"none\"/><path d=\"M12 66 L-55 22 L3 125\" fill=\"#92a5a8\"/><ellipse cx=\"75\" cy=\"108\" rx=\"80\" ry=\"87\" fill=\"#92a5a8\"/><rect x=\"40\" width=\"75\" height=\"20\" rx=\"8\" fill=\"#697d81\"/></g><ellipse cx=\"660\" cy=\"405\" rx=\"125\" ry=\"38\" fill=\"#c08d5b\"/><circle cx=\"603\" cy=\"348\" r=\"39\" fill=\"#c95543\"/><circle cx=\"673\" cy=\"332\" r=\"43\" fill=\"#dd9c45\"/><circle cx=\"731\" cy=\"360\" r=\"37\" fill=\"#86a250\"/></svg><div class=\"oet-half oet-left\" data-oet-region=\"left-half\"></div><div class=\"oet-half oet-right\" data-oet-region=\"right-half\"></div></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "5000"
+    },
+    "scene-kitchen-question": {
+      "id": "scene-kitchen-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Was there a bowl of fruit?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "yes"
+    },
+    "scene-mountains": {
+      "id": "scene-mountains",
+      "type": "lab.flow.Sequence",
+      "title": "mountains",
+      "children": [
+        "scene-mountains-drift",
+        "scene-mountains-fix",
+        "scene-mountains-view",
+        "scene-mountains-question"
+      ],
+      "files": [],
+      "parameters": [
+        {
+          "name": "image_id",
+          "value": "mountains",
+          "type": "string"
+        }
+      ],
+      "responses": [],
+      "messageHandlers": []
+    },
+    "scene-mountains-fix": {
+      "id": "scene-mountains-fix",
+      "type": "lab.html.Screen",
+      "title": "ET: Fixation",
+      "content": "<div class=\"oet-cross\" data-oet-target>+</div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "800"
+    },
+    "scene-mountains-view": {
+      "id": "scene-mountains-view",
+      "type": "lab.html.Screen",
+      "title": "ET: View image",
+      "content": "<div class=\"oet-scene\" data-oet-region=\"image\"><svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 900 500\" role=\"img\" aria-label=\"Illustrated scene\"><rect width=\"900\" height=\"500\" fill=\"#b4d4e5\"/><path d=\"M0 290 L160 90 L320 270 L520 30 L800 290 L900 200 V500 H0Z\" fill=\"#81919d\"/><path d=\"M385 180 L520 30 L655 180 L575 150 L520 190 L465 145Z\" fill=\"#f3f1e8\"/><path d=\"M0 300 Q220 230 440 330 T900 285 V500 H0Z\" fill=\"#98b47a\"/><rect x=\"120\" y=\"315\" width=\"200\" height=\"130\" fill=\"#ab7954\"/><path d=\"M90 325 L220 220 L350 325Z\" fill=\"#6c5042\"/><rect x=\"205\" y=\"366\" width=\"45\" height=\"79\" fill=\"#6d5848\"/><rect x=\"145\" y=\"345\" width=\"40\" height=\"38\" fill=\"#e6c773\"/><rect x=\"661\" y=\"265\" width=\"18\" height=\"110\" rx=\"3\" fill=\"#785841\"/><circle cx=\"670\" cy=\"250\" r=\"55\" fill=\"#54834d\"/><circle cx=\"635\" cy=\"269\" r=\"33\" fill=\"#609456\"/><circle cx=\"700\" cy=\"260\" r=\"36\" fill=\"#79a75d\"/><rect x=\"786\" y=\"310\" width=\"18\" height=\"110\" rx=\"3\" fill=\"#785841\"/><circle cx=\"795\" cy=\"295\" r=\"55\" fill=\"#54834d\"/><circle cx=\"760\" cy=\"314\" r=\"33\" fill=\"#609456\"/><circle cx=\"825\" cy=\"305\" r=\"36\" fill=\"#79a75d\"/></svg><div class=\"oet-half oet-left\" data-oet-region=\"left-half\"></div><div class=\"oet-half oet-right\" data-oet-region=\"right-half\"></div></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "timeout": "5000"
+    },
+    "scene-mountains-question": {
+      "id": "scene-mountains-question",
+      "type": "lab.html.Screen",
+      "title": "ET: Comprehension",
+      "content": "<main class=\"oet-instruction\"><div><h2>Was there a lighthouse?</h2><p>Press Y for Yes or N for No.</p></div></main>",
+      "files": [],
+      "parameters": [],
+      "responses": [
+        {
+          "label": "yes",
+          "event": "keydown",
+          "target": "",
+          "filter": "y"
+        },
+        {
+          "label": "no",
+          "event": "keydown",
+          "target": "",
+          "filter": "n"
+        }
+      ],
+      "messageHandlers": [],
+      "correctResponse": "no"
+    },
+    "scene-block": {
+      "id": "scene-block",
+      "type": "lab.flow.Sequence",
+      "title": "Scenes (random order)",
+      "children": [
+        "scene-park",
+        "scene-desk",
+        "scene-beach",
+        "scene-street",
+        "scene-kitchen",
+        "scene-mountains"
+      ],
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "shuffle": true
+    },
+    "scene-park-drift": {
+      "id": "scene-park-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "scene-desk-drift": {
+      "id": "scene-desk-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "scene-beach-drift": {
+      "id": "scene-beach-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "scene-street-drift": {
+      "id": "scene-street-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "scene-kitchen-drift": {
+      "id": "scene-kitchen-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    },
+    "scene-mountains-drift": {
+      "id": "scene-mountains-drift",
+      "type": "lab.html.Screen",
+      "title": "OET: Drift check",
+      "content": "<div aria-label=\"Eye tracking drift check\"></div>",
+      "files": [],
+      "parameters": [],
+      "responses": [],
+      "messageHandlers": [],
+      "notes": "Reusable drift-check slot. The adapter decides whether to perform the check based on the OET: Setup parameters and the actual presentation order. No timeout or response is needed. The check does not change the calibration model."
+    }
+  },
+  "files": {
+    "files": {
+      "index.html": {
+        "content": "data:text/html,%3C!doctype%20html%3E%0A%3Chtml%20lang%3D%22en%22%3E%3Chead%3E%3Cmeta%20charset%3D%22utf-8%22%3E%3Cmeta%20name%3D%22viewport%22%20content%3D%22width%3Ddevice-width%2C%20initial-scale%3D1%22%3E%3Ctitle%3EOpenEyeTrack%20lab.js%20experiment%3C%2Ftitle%3E%0A%24%7B%20header%20%7D%0A%3C%2Fhead%3E%3Cbody%3E%3Cdiv%20class%3D%22container%20fullscreen%22%20data-labjs-section%3D%22main%22%3E%3Cmain%20class%3D%22content-vertical-center%20content-horizontal-center%22%3E%3Cp%3ELoading%20experiment%E2%80%A6%3C%2Fp%3E%3C%2Fmain%3E%3C%2Fdiv%3E%3C%2Fbody%3E%3C%2Fhtml%3E",
+        "source": "library"
+      },
+      "style.css": {
+        "content": "data:text/css,body%20%7Bbackground%3A%23f4f6f8%3Bcolor%3A%23172033%3B%7D%20.oet-instruction%7Bposition%3Afixed%3Binset%3A0%3Bdisplay%3Agrid%3Bplace-items%3Acenter%3Btext-align%3Acenter%3Bpadding%3A5vw%3Bfont%3A24px%20system-ui%3B%7D%20.oet-instruction%3Ediv%7Bmax-width%3A900px%3B%7D%20.oet-cross%7Bposition%3Afixed%3Bleft%3A50%25%3Btop%3A50%25%3Btransform%3Atranslate(-50%25%2C-50%25)%3Bfont%3A700%2064px%20Arial%2Csans-serif%3Bcolor%3A%23172033%3B%7D%20.oet-scene%7Bposition%3Afixed%3Bleft%3A50%25%3Btop%3A50%25%3Btransform%3Atranslate(-50%25%2C-50%25)%3Bwidth%3Amin(90vw%2C150vh%2C1100px)%3Baspect-ratio%3A9%2F5%3B%7D%20.oet-scene%20svg%7Bdisplay%3Ablock%3Bwidth%3A100%25%3Bheight%3A100%25%3B%7D%20.oet-half%7Bposition%3Aabsolute%3Btop%3A0%3Bbottom%3A0%3Bwidth%3A50%25%3Bpointer-events%3Anone%3B%7D%20.oet-left%7Bleft%3A0%3B%7D%20.oet-right%7Bright%3A0%3B%7D",
+        "source": "library"
+      }
+    },
+    "bundledFiles": {
+      "lib/lab.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.js.map": {
+        "type": "text/plain"
+      },
+      "lib/lab.fallback.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.legacy.js": {
+        "type": "application/javascript"
+      },
+      "lib/lab.legacy.js.map": {
+        "type": "text/plain"
+      },
+      "lib/lab.css": {
+        "type": "text/css"
+      },
+      "lib/loading.svg": {
+        "type": "image/svg+xml"
+      }
+    }
+  }
+}

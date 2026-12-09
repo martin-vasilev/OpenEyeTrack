@@ -3,8 +3,12 @@ import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 let landmarker: FaceLandmarker | null = null;
 
 type WorkerRequest =
-  | { type: "initialize" }
-  | { type: "detect"; bitmap: ImageBitmap; timestampMs: number; sequenceId: number; postedAtMs: number; dispatchStartedMs: number };
+  | {
+      type: "initialize";
+      mediapipeWasmBaseUrl?: string;
+      faceLandmarkerModelUrl?: string;
+    }
+  | { type: "detect"; bitmap: ImageBitmap; timestampMs: number; sequenceId: number; postedAtMs: number; dispatchStartedMs: number; diagnostics?:boolean };
 
 self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
   const message = event.data;
@@ -14,11 +18,15 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
       // In the dev preview the worker is under /OpenEyeTrack/dev/assets/, so
       // ../mediapipe/wasm resolves to /OpenEyeTrack/dev/mediapipe/wasm.
       // The same relative rule also works for the root/main deployment.
-      const wasmPath = new URL("../mediapipe/wasm/", self.location.href).href.replace(/\/$/, "");
+      const wasmPath = (
+        message.mediapipeWasmBaseUrl ??
+        new URL("../mediapipe/wasm/", self.location.href).href
+      ).replace(/\/$/, "");
       const vision = await FilesetResolver.forVisionTasks(wasmPath, true);
       landmarker = await FaceLandmarker.createFromOptions(vision, {
         baseOptions: {
           modelAssetPath:
+            message.faceLandmarkerModelUrl ??
             "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
           delegate: "CPU"
         },
@@ -36,24 +44,27 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 
     if (!landmarker) throw new Error("Face landmarker worker is not initialized.");
 
-    const workerReceivedMs = performance.now();
-    const started = performance.now();
+    const diagnostics=message.diagnostics!==false;
+    const workerReceivedMs = diagnostics ? performance.now() : 0;
+    const started = diagnostics ? performance.now() : 0;
     const result = landmarker.detectForVideo(message.bitmap, message.timestampMs);
-    const inferenceEndedMs = performance.now();
+    const inferenceEndedMs = diagnostics ? performance.now() : 0;
     const inferenceMs = inferenceEndedMs - started;
     message.bitmap.close();
-    const workerSentMs = performance.now();
+    const workerSentMs = diagnostics ? performance.now() : 0;
 
     self.postMessage({
       type: "result",
       sequenceId: message.sequenceId,
+      diagnostics,
       dispatchStartedMs: message.dispatchStartedMs,
+      ...(diagnostics ? {
       postedAtMs: message.postedAtMs,
       workerReceivedMs,
       workerStartedMs: started,
       workerEndedMs: inferenceEndedMs,
       workerSentMs,
-      inferenceMs,
+      inferenceMs} : {}),
       faceLandmarks: result.faceLandmarks,
       facialTransformationMatrixes: result.facialTransformationMatrixes?.map(matrix => ({
         rows: matrix.rows,

@@ -6,7 +6,17 @@ export interface FaceFeatures {
   timestamp: number;
 }
 
+export interface FaceFeatureTrackerOptions {
+  mediapipeWasmBaseUrl?: string;
+  faceLandmarkerModelUrl?: string;
+  /** Explicit worker URL used by distributable SDK deployments. */
+  workerUrl?: string;
+  diagnostics?: boolean;
+}
+
 interface CachedFaceResult {
+  sequenceId: number;
+  acquisitionTimestampMs: number;
   faceLandmarks: NormalizedLandmark[][];
   facialTransformationMatrixes: Array<{ rows: number; columns: number; data: number[] }>;
 }
@@ -23,6 +33,7 @@ type WorkerResponse =
       workerEndedMs: number;
       workerSentMs: number;
       inferenceMs: number;
+      diagnostics?: boolean;
       faceLandmarks: NormalizedLandmark[][];
       facialTransformationMatrixes: CachedFaceResult["facialTransformationMatrixes"];
     }
@@ -43,11 +54,30 @@ export class FaceFeatureTracker {
   private sequenceId = 0;
   private bitmapReadyBySequence = new Map<number, number>();
 
+  private diagnostics:boolean;
+  constructor(private readonly options: FaceFeatureTrackerOptions = {}) {this.diagnostics=options.diagnostics??true;}
+  setDiagnosticsEnabled(enabled:boolean):void{this.diagnostics=enabled;this.bitmapReadyBySequence.clear();resetMediaPipeDiagnostics();}
+
   async initialize(): Promise<void> {
     if (this.initialized) return;
     if (this.initializePromise) return this.initializePromise;
     resetMediaPipeDiagnostics();
-    this.worker = new Worker(new URL("./FaceLandmarker.worker.ts", import.meta.url), { type: "module" });
+    // Keep the application worker in Vite's statically-recognisable form.
+    // Vite production builds only bundle a worker correctly when the
+    // new Worker(new URL(..., import.meta.url)) expression is visible
+    // directly. The SDK can still bypass that bundled worker by supplying
+    // its stable packaged worker URL explicitly.
+    let workerLabel: string;
+    if (this.options.workerUrl) {
+      workerLabel = this.options.workerUrl;
+      this.worker = new Worker(this.options.workerUrl, { type: "module" });
+    } else {
+      workerLabel = "Vite-bundled FaceLandmarker.worker";
+      this.worker = new Worker(
+        new URL("./FaceLandmarker.worker.ts", import.meta.url),
+        { type: "module" }
+      );
+    }
     this.initializePromise = new Promise<void>((resolve, reject) => {
       this.resolveInitialize = resolve;
       this.rejectInitialize = reject;
@@ -62,8 +92,9 @@ export class FaceFeatureTracker {
         return;
       }
       if (message.type === "result") {
+        this.latestResult = { sequenceId:message.sequenceId, acquisitionTimestampMs:message.dispatchStartedMs, faceLandmarks: message.faceLandmarks, facialTransformationMatrixes: message.facialTransformationMatrixes };
+        if(this.diagnostics && message.diagnostics!==false){
         const receivedAtMs = performance.now();
-        this.latestResult = { faceLandmarks: message.faceLandmarks, facialTransformationMatrixes: message.facialTransformationMatrixes };
         this.lastInferenceMs = message.inferenceMs;
         const bitmapReadyMs = this.bitmapReadyBySequence.get(message.sequenceId) ?? message.postedAtMs;
         this.bitmapReadyBySequence.delete(message.sequenceId);
@@ -95,6 +126,7 @@ export class FaceFeatureTracker {
           resultAgeMs: 0,
           sequenceId: message.sequenceId
         });
+        }
         this.detectionInFlight = false;
         return;
       }
@@ -109,7 +141,8 @@ export class FaceFeatureTracker {
     };
     this.worker.onerror = event => {
       this.detectionInFlight = false;
-      const error = new Error(event.message || "MediaPipe worker failed.");
+      const detail = event.message || "worker script could not be loaded or executed";
+      const error = new Error(`MediaPipe worker failed (${workerLabel}): ${detail}`);
       if (!this.initialized) {
         this.rejectInitialize?.(error);
         this.resolveInitialize = null;
@@ -117,7 +150,11 @@ export class FaceFeatureTracker {
         this.initializePromise = null;
       } else console.error("[OpenEyeTrack MediaPipe worker]", error);
     };
-    this.worker.postMessage({ type: "initialize" });
+    this.worker.postMessage({
+      type: "initialize",
+      mediapipeWasmBaseUrl: this.options.mediapipeWasmBaseUrl,
+      faceLandmarkerModelUrl: this.options.faceLandmarkerModelUrl
+    });
     return this.initializePromise;
   }
 
@@ -131,16 +168,16 @@ export class FaceFeatureTracker {
         this.detectionInFlight = true;
         this.lastDispatchMs = now;
         const sequenceId = ++this.sequenceId;
+        const diagnostics=this.diagnostics;
         const dispatchStartedMs = performance.now();
         void createImageBitmap(video)
           .then(bitmap => {
-            const bitmapReadyMs = performance.now();
-            this.bitmapReadyBySequence.set(sequenceId, bitmapReadyMs);
+            if(diagnostics && this.diagnostics) this.bitmapReadyBySequence.set(sequenceId, performance.now());
             if (!this.worker || !this.initialized) {
               bitmap.close(); this.detectionInFlight = false; return;
             }
-            const postedAtMs = performance.now();
-            this.worker.postMessage({ type: "detect", bitmap, timestampMs: now, sequenceId, postedAtMs, dispatchStartedMs }, [bitmap]);
+            const postedAtMs = diagnostics ? performance.now() : 0;
+            this.worker.postMessage({ type: "detect", bitmap, timestampMs: now, sequenceId, postedAtMs, dispatchStartedMs, diagnostics }, [bitmap]);
           })
           .catch(error => {
             this.detectionInFlight = false;
