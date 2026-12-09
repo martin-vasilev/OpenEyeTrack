@@ -18,8 +18,18 @@ import {
   type OpenEyeTrackValidationMetrics
 } from "./PublicAPI";
 export interface PipelineDiagnostics{totalMs:number|null;mediaPipeDetectMs:number|null;elgEnqueueMs:number|null;featureExtractionMs:number|null;gazePredictionMs:number|null;overlayRenderMs:number|null;elgAcquisitionMode:string|null;}
+export interface ResultCaptureContext {trial:string|null;event:string|null;calibrationRun:number|null;calibration:CalibrationSummary|null;validationId:number|null;blink:BlinkObservation|null;}
 export class OpenEyeTrack implements OpenEyeTrackAPI{
  readonly apiVersion=OPEN_EYE_TRACK_API_VERSION;private readonly camera:Camera;private readonly recorder=new Recorder();private frameId=0;private frameRequestId:number|null=null;private animationFrameId:number|null=null;private currentTrial:string|null=null;private currentEvent:string|null=null;private recentFrameTimes:number[]=[];private latestFeatures:EyeHeadFeatures|null=null;private rawGaze:GazePrediction|null=null;private filteredGaze:GazePrediction|null=null;private gazeOutlier:boolean|null=null;private gazeRawDeviationPx:number|null=null;private calibrationRun:number|null=null;private calibration:CalibrationSummary|null=null;private validation:ValidationResult|null=null;private recentCallbackTimes:number[]=[];private recentPresentedFrames:Array<{t:number;n:number}>=[];private callbackMissedFrames=0;private lastCallbackNow:number|null=null;private currentCallbackIntervalMs:number|null=null;private currentPresentedFrameDelta:number|null=null;private pipelineDiagnostics:PipelineDiagnostics={totalMs:null,mediaPipeDetectMs:null,elgEnqueueMs:null,featureExtractionMs:null,gazePredictionMs:null,overlayRenderMs:null,elgAcquisitionMode:null};private readonly gazeListeners=new Set<OpenEyeTrackGazeListener>();private lastSample:EyeTrackingSample|null=null;
+ private resultRecording=false;private lastRecordedElgId:number|null=null;
+ setResultRecording(enabled:boolean):void{this.resultRecording=enabled;this.lastRecordedElgId=null;}
+ captureResultContext():ResultCaptureContext{const context={trial:this.currentTrial,event:this.currentEvent,calibrationRun:this.calibrationRun,calibration:this.calibration,validationId:this.validationId,blink:this.blinkObservation?{...this.blinkObservation}:null};this.currentEvent=null;return context;}
+ recordElgResult(mediaMs:number,acquired:number,sourceFrameId:number,context:ResultCaptureContext,features:EyeHeadFeatures,raw:GazePrediction|null,filtered:GazePrediction|null,outlier:boolean|null,deviation:number|null,landmarkAgeMs:number|null):boolean{
+   const id=features.elgSequenceId;if(!this.resultRecording||!this.recorder.isRecording||id===null||(this.lastRecordedElgId!==null&&id<=this.lastRecordedElgId))return false;
+   this.lastRecordedElgId=id;
+   const published=performance.now();
+   this.captureSample(mediaMs,acquired,{context,features,raw,filtered,outlier,deviation,sourceFrameId,published,landmarkAgeMs});return true;
+ }
  private mode:OpenEyeTrackMode;private profile:OpenEyeTrackRecordingProfile;private validationId:number|null=null;private blinkObservation:BlinkObservation|null=null;
  setBlinkObservation(v:BlinkObservation|null):void{this.blinkObservation=v;}
  constructor(private readonly video:HTMLVideoElement,options:OpenEyeTrackRecordingOptions|boolean={}){this.camera=new Camera(video);if(typeof options==="boolean")options={mode:options?"dev":"normal"};this.mode=options.mode??"normal";this.profile=options.recordingProfile??(this.mode==="dev"?"extended":"standard");}
@@ -31,50 +41,51 @@ export class OpenEyeTrack implements OpenEyeTrackAPI{
  getLastSample():EyeTrackingSample|null{return this.lastSample?{...this.lastSample}:null;}
  getObservedFps():number|null{if(this.recentFrameTimes.length<2)return null;const d=this.recentFrameTimes.at(-1)!-this.recentFrameTimes[0];return d>0?((this.recentFrameTimes.length-1)*1000)/d:null;}getFrameDiagnostics(){const settings=this.camera.isRunning()?this.camera.getSettings():null;const rate=(a:number[])=>{if(a.length<2)return null;const d=a.at(-1)!-a[0];return d>0?((a.length-1)*1000)/d:null;};let presentedFps:number|null=null;if(this.recentPresentedFrames.length>=2){const a=this.recentPresentedFrames[0],b=this.recentPresentedFrames.at(-1)!,d=b.t-a.t;if(d>0)presentedFps=(b.n-a.n)*1000/d;}return{trackFps:settings?.frameRate??null,mediaFps:this.getObservedFps(),callbackFps:rate(this.recentCallbackTimes),presentedFps,missedFrames:this.callbackMissedFrames};}
  private scheduleFrame():void{if("requestVideoFrameCallback" in this.video){this.frameRequestId=this.video.requestVideoFrameCallback((n,m)=>{if(this.mode==="dev"){this.currentCallbackIntervalMs=this.lastCallbackNow===null?null:n-this.lastCallbackNow;this.lastCallbackNow=n;this.recentCallbackTimes.push(n);if(this.recentCallbackTimes.length>120)this.recentCallbackTimes.shift();const pf=m.presentedFrames;if(Number.isFinite(pf)){const prev=this.recentPresentedFrames.at(-1);this.currentPresentedFrameDelta=prev?pf-prev.n:null;if(prev&&pf>prev.n+1)this.callbackMissedFrames+=pf-prev.n-1;this.recentPresentedFrames.push({t:n,n:pf});if(this.recentPresentedFrames.length>120)this.recentPresentedFrames.shift();}}this.captureSample(m.mediaTime*1000,n);this.scheduleFrame();});}else this.animationFrameId=requestAnimationFrame((now)=>{if(!this.camera.isRunning())return;this.captureSample(this.video.currentTime*1000,now);this.scheduleFrame();});}
- private captureSample(mediaTimestampMs:number,callbackTimestampMs:number):void{this.recentFrameTimes.push(mediaTimestampMs);if(this.recentFrameTimes.length>120)this.recentFrameTimes.shift();const c=this.calibration;const sample:EyeTrackingSample={
+ private captureSample(mediaTimestampMs:number,callbackTimestampMs:number,result?:{context:ResultCaptureContext;features:EyeHeadFeatures;raw:GazePrediction|null;filtered:GazePrediction|null;outlier:boolean|null;deviation:number|null;sourceFrameId:number;published:number;landmarkAgeMs:number|null}):void{if(!result){this.recentFrameTimes.push(mediaTimestampMs);if(this.recentFrameTimes.length>120)this.recentFrameTimes.shift();if(this.resultRecording&&this.recorder.isRecording)return;}const c=result?result.context.calibration:this.calibration;const features=result?result.features:this.latestFeatures;const raw=result?result.raw:this.rawGaze,filtered=result?result.filtered:this.filteredGaze;const sample:EyeTrackingSample={
       timestamp:monotonicToUnixMs(callbackTimestampMs),
       mediaTimestampMs:mediaTimestampMs,
-      frameId:this.frameId++,
-      trial:this.currentTrial,
-      event:this.currentEvent,
-      gazeX:this.filteredGaze?.x??null,
-      gazeY:this.filteredGaze?.y??null,
-      gazeXRaw:this.rawGaze?.x??null,
-      gazeYRaw:this.rawGaze?.y??null,
-      gazeConfidence:this.filteredGaze?.confidence??this.filteredGaze?.support??null,
-      gazeOutlier:this.gazeOutlier,
-      gazeRawDeviationPx:this.gazeRawDeviationPx,
-      headX:this.latestFeatures?.headX??null,
-      headY:this.latestFeatures?.headY??null,
-      headZ:this.latestFeatures?.headZ??null,
-      headYaw:this.latestFeatures?.headYaw??null,
-      headPitch:this.latestFeatures?.headPitch??null,
-      headRoll:this.latestFeatures?.headRoll??null,
-      headPoseDistanceFromCalibration:headPoseDistance(this.latestFeatures,c?.headPoseReference??null),
-      eyeConfidence:this.latestFeatures?.elgConfidence??null,
-      elgLeftConfidence:this.latestFeatures?.elgLeftConfidence??null,
-      elgRightConfidence:this.latestFeatures?.elgRightConfidence??null,
-      elgBinocularReliability:this.latestFeatures?.elgBinocularReliability??null,
-      elgSequenceId:this.latestFeatures?.elgSequenceId??null,
-      elgAcquisitionTimestampMs:this.latestFeatures?.elgAcquisitionTimestampMs===null||this.latestFeatures?.elgAcquisitionTimestampMs===undefined?null:monotonicToUnixMs(this.latestFeatures.elgAcquisitionTimestampMs),
-      elgProcessedTimestampMs:this.latestFeatures?.elgProcessedTimestampMs===null||this.latestFeatures?.elgProcessedTimestampMs===undefined?null:monotonicToUnixMs(this.latestFeatures.elgProcessedTimestampMs),
-      calibrationRun:this.calibrationRun,
+      frameId:result?result.sourceFrameId:this.frameId++,
+      trial:result?result.context.trial:this.currentTrial,
+      event:result?result.context.event:this.currentEvent,
+      gazeX:filtered?.x??null,
+      gazeY:filtered?.y??null,
+      gazeXRaw:raw?.x??null,
+      gazeYRaw:raw?.y??null,
+      gazeConfidence:filtered?.confidence??filtered?.support??null,
+      gazeOutlier:result?result.outlier:this.gazeOutlier,
+      gazeRawDeviationPx:result?result.deviation:this.gazeRawDeviationPx,
+      headX:features?.headX??null,
+      headY:features?.headY??null,
+      headZ:features?.headZ??null,
+      headYaw:features?.headYaw??null,
+      headPitch:features?.headPitch??null,
+      headRoll:features?.headRoll??null,
+      headPoseDistanceFromCalibration:headPoseDistance(features,c?.headPoseReference??null),
+      eyeConfidence:features?.elgConfidence??null,
+      elgLeftConfidence:features?.elgLeftConfidence??null,
+      elgRightConfidence:features?.elgRightConfidence??null,
+      elgBinocularReliability:features?.elgBinocularReliability??null,
+      elgSequenceId:features?.elgSequenceId??null,
+      elgAcquisitionTimestampMs:features?.elgAcquisitionTimestampMs===null||features?.elgAcquisitionTimestampMs===undefined?null:monotonicToUnixMs(features.elgAcquisitionTimestampMs),
+      elgProcessedTimestampMs:features?.elgProcessedTimestampMs===null||features?.elgProcessedTimestampMs===undefined?null:monotonicToUnixMs(features.elgProcessedTimestampMs),
+      calibrationRun:result?result.context.calibrationRun:this.calibrationRun,
       calibrationId:c?.id??null,
-      validationId:this.validationId,
-      pupilLeft:this.latestFeatures?.leftIrisDiameter??null,
-      pupilRight:this.latestFeatures?.rightIrisDiameter??null
+      validationId:result?result.context.validationId:this.validationId,
+      pupilLeft:features?.leftIrisDiameter??null,
+      pupilRight:features?.rightIrisDiameter??null
     };
-    const blink=this.blinkObservation;
+    if(result)Object.assign(sample,{gazePublicationTimestampMs:monotonicToUnixMs(result.published),landmarkAgeMs:result.landmarkAgeMs});
+    const blink=result?result.context.blink:this.blinkObservation;
     if(blink){const blinkAge=blink.blinkObservationTimestampMs===null?null:sample.timestamp-blink.blinkObservationTimestampMs;Object.assign(sample,{...blink,blinkObservationAgeMs:blinkAge,...(blinkAge===null||blinkAge<0||blinkAge>BLINK_SETTINGS.maxObservationGapMs?{eyeAspectRatioLeft:null,eyeAspectRatioRight:null,blink:null,blinkState:"unknown" as const,blinkId:null}:{})});}
     if(this.recorder.isRecording && this.profile!=="standard") Object.assign(sample,{
-      elgLeftRelX:this.latestFeatures?.elgLeftRelX??null,
-      elgLeftRelY:this.latestFeatures?.elgLeftRelY??null,
-      elgRightRelX:this.latestFeatures?.elgRightRelX??null,
-      elgRightRelY:this.latestFeatures?.elgRightRelY??null,
-      elgLeftRelXRaw:this.latestFeatures?.elgLeftRelXRaw??null,
-      elgLeftRelYRaw:this.latestFeatures?.elgLeftRelYRaw??null,
-      elgRightRelXRaw:this.latestFeatures?.elgRightRelXRaw??null,
-      elgRightRelYRaw:this.latestFeatures?.elgRightRelYRaw??null
+      elgLeftRelX:features?.elgLeftRelX??null,
+      elgLeftRelY:features?.elgLeftRelY??null,
+      elgRightRelX:features?.elgRightRelX??null,
+      elgRightRelY:features?.elgRightRelY??null,
+      elgLeftRelXRaw:features?.elgLeftRelXRaw??null,
+      elgLeftRelYRaw:features?.elgLeftRelYRaw??null,
+      elgRightRelXRaw:features?.elgRightRelXRaw??null,
+      elgRightRelYRaw:features?.elgRightRelYRaw??null
     });
     if(this.recorder.isRecording && this.profile==="extended" && this.mode==="dev") {
       const pd=this.pipelineDiagnostics,fd=this.getFrameDiagnostics(),mp=getMediaPipeDiagnostics(),elg=getElgDiagnostics();
@@ -95,10 +106,10 @@ export class OpenEyeTrack implements OpenEyeTrackAPI{
       featureExtractionMs:pd.featureExtractionMs,
       gazePredictionMs:pd.gazePredictionMs,
       overlayRenderMs:pd.overlayRenderMs,
-      elgInferenceMs:this.latestFeatures?.elgInferenceMs??null,
-      elgAgeMs:this.latestFeatures?.elgAgeMs??null,
-      elgLatencyMs:this.latestFeatures?.elgLatencyMs??null,
-      elgQueueDepth:this.latestFeatures?.elgQueueDepth??null,
+      elgInferenceMs:features?.elgInferenceMs??null,
+      elgAgeMs:features?.elgAgeMs??null,
+      elgLatencyMs:features?.elgLatencyMs??null,
+      elgQueueDepth:features?.elgQueueDepth??null,
       elgCropPreprocessMs:elg.cropPreprocessMs,
       elgQueueWaitMs:elg.queueWaitMs,
       elgTensorSetupMs:elg.tensorSetupMs,
@@ -125,5 +136,5 @@ export class OpenEyeTrack implements OpenEyeTrackAPI{
       elgSharedRightCropMs:elg.sharedRightCropMs
       });
     }
-    this.lastSample=sample;this.recorder.add(sample);this.currentEvent=null;}
+    this.lastSample=sample;this.recorder.add(sample);if(!result)this.currentEvent=null;}
 }

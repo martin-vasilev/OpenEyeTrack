@@ -1,6 +1,7 @@
 import type { BlinkState } from "../qc/EarBlinkDetector";
 
 export interface EyeTrackingSample {
+  gazePublicationTimestampMs?:number;landmarkAgeMs?:number|null;
   eyeAspectRatioLeft?:number|null; eyeAspectRatioRight?:number|null; blink?:boolean|null; blinkState?:BlinkState; blinkId?:number|null; blinkObservationId?:number|null; blinkObservationTimestampMs?:number|null; blinkObservationAgeMs?:number|null;
   timestamp:number; mediaTimestampMs:number; frameId:number;
   gazeXRaw:number|null; gazeYRaw:number|null; gazeX:number|null; gazeY:number|null; gazeConfidence:number|null; gazeOutlier:boolean|null; gazeRawDeviationPx:number|null;
