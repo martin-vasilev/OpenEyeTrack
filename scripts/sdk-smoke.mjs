@@ -180,3 +180,13 @@ for(const [mode,profile,n] of [["normal","research",39],["dev","extended",83]]){
 }
 profiles.setRecordingOptions("normal","standard");profiles.setBlinkObservation({eyeAspectRatioLeft:.3,eyeAspectRatioRight:.3,blink:false,blinkState:"open",blinkId:null,blinkObservationId:1,blinkObservationTimestampMs:performance.timeOrigin+1});profiles.startRecording();profiles.captureSample(1,1);const blinkSample=profiles.stopRecording()[0];if(Object.keys(blinkSample).length!==39||blinkSample.blinkState!=="open")throw Error("Blink fields or timestamp lost");
 console.log("Research, development and optional blink recording schemas passed.");
+
+const {BoundedFrameQueue}=await import("../dist-sdk/openeyetrack.es.js");
+for(const policy of ["drop-oldest","drop-newest"]){
+ const disposed=[];const q=new BoundedFrameQueue(2,policy,x=>disposed.push(x));
+ if(!q.push(1)||!q.push(2)||q.push(3)||q.size!==2)throw Error("Buffer capacity invariant");
+ const expected=policy==="drop-oldest"?[2,3]:[1,2];
+ if(q.shift()!==expected[0]||q.shift()!==expected[1]||disposed[0]!== (policy==="drop-oldest"?1:3))throw Error("Buffer policy invariant");
+ q.push(4);if(q.clear()!==1||disposed.at(-1)!==4||q.size!==0)throw Error("Buffer disposal invariant");
+}
+console.log("Bounded frame FIFO and overflow tests passed.");

@@ -147,7 +147,7 @@ for (const name of ['pro-anti-saccade','provo-large-print-reading','scene-viewin
   }
   visit('root');
   assert.equal(seen.size,Object.keys(s.components).length);
-  assert.equal(s.components['5'].parameters.length,38);
+  assert.equal(s.components['5'].parameters.length,s===reading?41:38);
   for(const [key,value,type] of [['operatingMode','normal','string'],['blinkDetection','true','boolean'],['recordingProfile','standard','string'],['compactData','true','boolean'],['timingDiagnostics','false','boolean'],['gazeDecimalPlaces','-1','number']]) {
     const p=s.components['5'].parameters.find(p=>p.name===key);
     assert.deepEqual([p?.value,p?.type],[value,type]);
@@ -848,3 +848,6 @@ assert.equal(new OpenEyeTrackLabAdapter({recordingProfile:'diagnostic'}).options
 assert.throws(()=>new OpenEyeTrackLabAdapter({operatingMode:'normal',recordingProfile:'diagnostic'}),/requires dev/);
 const modeSelection=prepareSampleExport([{timestamp:1,validationId:1,elgSequenceId:2,elgAcquisitionTimestampMs:0,elgProcessedTimestampMs:1,headX:.5,pupilLeft:.01}]);
 for(const key of ['validationId','elgSequenceId','elgAcquisitionTimestampMs','elgProcessedTimestampMs','headX','pupilLeft'])assert.ok(modeSelection.schema.columns.includes(key));
+
+assert.throws(()=>new OpenEyeTrackLabAdapter({frameBufferCapacity:0}),/capacity/i);
+assert.throws(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'invalid'}),/frameAcquisition/);
