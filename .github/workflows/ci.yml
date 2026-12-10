@@ -29,6 +29,9 @@ jobs:
       - name: Independent camera acquisition tests
         run: node scripts/acquisition-benchmark.test.mjs
 
+      - name: Pixel preprocessing benchmark tests
+        run: node scripts/pixel-benchmark.test.mjs
+
       - name: SDK contract smoke test
         run: npm run test:sdk
 

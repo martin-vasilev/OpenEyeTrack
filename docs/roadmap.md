@@ -1,0 +1,23 @@
+# OpenEyeTrack development roadmap — 10 December 2026
+
+Current stable main: 6a196bbf. Experimental dev baseline: c92965b4, preserved at milestone/dedicated-elg-worker. Independent stream acquisition ~57 Hz on the tested 60 Hz camera; effective gaze 33–35 Hz with main ELG, 28.57 Hz with worker ELG. Result-driven recording 100% in recent runs. Worker pixel readback 9.16 ms vs main 4.51 ms; ONNX ~24 ms. Single-device observations, not causal proof. Default dev templates: stream-worker, capacity 1, drop-oldest, elg-result, main ELG, normal/standard, timing diagnostics off, optional camera quality gate off.
+
+## Six development routes
+
+1. Computational performance: standalone identical-image pixel benchmark; binocular single readback; direct VideoFrame.copyTo and affine crop; compare main/worker and canvas backing; then CPU/GPU combinations (MediaPipe CPU/GPU × ELG WASM/WebGPU), direct worker-to-worker routing, parallel/batched ELG, adaptive scheduling and model quantisation. Preserve tensor equivalence and assess spatial consequences of approximate methods.
+2. Spatial accuracy and precision: timestamped landmark alignment, fresher MediaPipe results, lightweight inter-frame eye-region tracking, model cross-validation, head compensation, personalised calibration and offset/gain/local drift correction.
+3. Concurrent EyeLink ground truth: synchronised 1000 Hz EyeLink and webcam data, raw frames/landmarks/features and experiment events; static fixation, pro/antisaccade, pursuit, controlled head movement, reading and scenes. Assess visual-angle accuracy, precision, delay, attenuation, event agreement, data loss and word/line assignment.
+4. Event and reading analysis: irregular-sampling-aware fixation/saccade detection, adaptive EAR plus confidence/appearance blink detection, EyeLink validation, reading measures and line/word assignment.
+5. Online research infrastructure: refine lab.js, Gorilla TB2 next, then jsPsych/PsychoJS; technical and feasibility Prolific pilots before adequately powered scientific studies; adaptive hardware settings, compatibility, documentation, reproducible releases.
+6. Next-generation gaze models: ethically approved concurrent dataset, fine-tune ELG or train lightweight binocular/head-pose/temporal models, distillation and quantisation; participant-disjoint validation and browser deployment.
+
+## Immediate order
+
+- [ ] Standalone pixel-preprocessing benchmark with identical frozen source and eye geometry (current task).
+- [ ] Implement fastest numerically equivalent method in experimental SDK, verify real inference and accuracy.
+- [ ] Controlled CPU/GPU comparisons.
+- [ ] Preserve a validated high-performance milestone.
+- [ ] Begin concurrent EyeLink infrastructure and scientific validation.
+- [ ] Gorilla integration and online pilots in parallel.
+
+Do not sacrifice spatial accuracy or recording integrity for sampling rate. Aspirational: ~55–60 Hz gaze on capable devices, reliable ~30 Hz on ordinary laptops, publication latency <25 ms, landmark age <35 ms, accuracy <1 degree after validation. Actual camera delivery, timing and performance depend on hardware/environment. Stable main untouched until validated.
