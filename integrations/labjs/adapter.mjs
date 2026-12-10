@@ -3,6 +3,71 @@
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
 export const ADAPTER_VERSION = '0.4.19';
+// Camera delivery is a temporal QC proxy, not a measurement of illumination.
+export function resolveCameraGateOptions(options={}) {
+  const enabled=options.cameraQualityGate??false;
+  const minFps=options.cameraMinFps??25;
+  const durationMs=options.cameraCheckDurationMs??5000;
+  if(typeof enabled!=='boolean')throw Error('cameraQualityGate must be Boolean');
+  if(!Number.isFinite(minFps)||minFps<1||minFps>120)throw Error('cameraMinFps must be 1–120');
+  if(!Number.isInteger(durationMs)||durationMs<2000||durationMs>15000)throw Error('cameraCheckDurationMs must be 2000–15000');
+  return {enabled,minFps,durationMs};
+}
+export function measureCameraDelivery(video,{durationMs=5000,signal}={}) {
+  return new Promise((resolve,reject)=>{
+    if(typeof video?.requestVideoFrameCallback!=='function'||typeof video?.cancelVideoFrameCallback!=='function'){
+      resolve({valid:false,reason:'video_frame_callbacks_unavailable',fps:null});return;
+    }
+    if(signal?.aborted){reject(new Error('Camera check cancelled'));return;}
+    let first=null,last=null,previousPresented=null,callbackId=null,timer=null,done=false;
+    let frames=0,duplicates=0,gaps=0;
+    const doc=video.ownerDocument;
+    const cleanup=()=>{
+      if(callbackId!==null)video.cancelVideoFrameCallback(callbackId);
+      if(timer!==null)clearTimeout(timer);
+      doc?.removeEventListener('visibilitychange',visibility);
+      signal?.removeEventListener('abort',abort);
+    };
+    const finish=(reason=null)=>{
+      if(done)return;done=true;cleanup();
+      const elapsedMs=first&&last?last.stamp-first.stamp:0;
+      const mediaElapsedMs=first&&last?last.media-first.media:0;
+      const callbackFps=elapsedMs>0&&frames>1?(frames-1)*1000/elapsedMs:null;
+      const mediaFps=mediaElapsedMs>0&&frames>1?(frames-1)*1000/mediaElapsedMs:null;
+      const valid=!reason&&elapsedMs>=durationMs&&Number.isFinite(callbackFps)&&Number.isFinite(mediaFps);
+      resolve({valid,reason:reason??(valid?null:'insufficient_frames'),fps:valid?Math.min(callbackFps,mediaFps):null,callbackFps,mediaFps,elapsedMs,mediaElapsedMs,frames,duplicates,browserPresentedGaps:gaps});
+    };
+    const abort=()=>{if(done)return;done=true;cleanup();reject(new Error('Camera check cancelled'));};
+    const visibility=()=>{if(doc?.hidden)finish('tab_not_visible');};
+    const frame=(stamp,metadata)=>{
+      callbackId=null;
+      if(done)return;
+      if(doc?.hidden){finish('tab_not_visible');return;}
+      const media=metadata.mediaTime*1000;
+      if(!Number.isFinite(stamp)||!Number.isFinite(media)){finish('invalid_frame_timestamp');return;}
+      const presented=metadata.presentedFrames;
+      if(Number.isFinite(presented)){
+        if(previousPresented!==null)gaps+=Math.max(0,presented-previousPresented-1);
+        previousPresented=presented;
+      }
+      if(!last||media!==last.media){
+        if(last&&(stamp<last.stamp||media<last.media)){finish('non_monotonic_frame_timestamp');return;}
+        last={stamp,media};first??=last;frames++;
+      }else duplicates++;
+      if(first&&stamp-first.stamp>=durationMs&&last.stamp-first.stamp>=durationMs){finish();return;}
+      callbackId=video.requestVideoFrameCallback(frame);
+    };
+    doc?.addEventListener('visibilitychange',visibility);
+    signal?.addEventListener('abort',abort,{once:true});
+    if(doc?.hidden){finish('tab_not_visible');return;}
+    timer=setTimeout(()=>finish('camera_check_timeout'),durationMs+5000);
+    callbackId=video.requestVideoFrameCallback(frame);
+  });
+}
+export function evaluateCameraDelivery(measurement,minFps){
+  return measurement?.valid===true&&Number.isFinite(measurement.fps)&&measurement.fps>=minFps;
+}
+
 export const CALIBRATION_PRESETS = Object.freeze({
   quick: Object.freeze({points:9,repetitions:2}),
   medium: Object.freeze({points:13,repetitions:3}),
@@ -392,6 +457,8 @@ export class OpenEyeTrackLabAdapter {
   constructor(options = {}) {
     this.options = {sdkBase: DEFAULT_BASE, preset:'full', blinkDetection:true, calibrationTargetProgress:'none', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, requireFullscreen:false, calibrationQualityGate:true, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'progressive', customCalibration:undefined, recordingProfile:'standard', compactData:true, gazeDecimalPlaces:-1, timingDiagnostics:options.operatingMode==='dev'||options.recordingProfile==='diagnostic', ...options};
     prepareSampleExport([],this.options);
+    this.cameraGate=resolveCameraGateOptions(this.options);
+    this.cameraGateAttempts=[];this.cameraGateAccepted=false;this.cameraGateRuntime=null;this.cameraGateAbort=null;
     if(!['camera','elg-result'].includes(this.options.samplingStrategy??'camera'))throw Error('Invalid samplingStrategy');
     if(this.options.samplingStrategy==='elg-result'&&this.options.frameAcquisition!=='buffered')throw Error('elg-result requires buffered frameAcquisition');
     if(!['camera','buffered'].includes(this.options.frameAcquisition??'camera'))throw Error('Invalid frameAcquisition');
@@ -493,6 +560,55 @@ export class OpenEyeTrackLabAdapter {
     this.runtime = new sdk.OpenEyeTrackRuntime({video,assetBaseUrl:base.href,assets,blinkDetection:this.options.blinkDetection,samplingStrategy:this.options.samplingStrategy??'camera',frameAcquisition:this.options.frameAcquisition??'camera',frameBufferCapacity:this.options.frameBufferCapacity??3,frameBufferOverflow:this.options.frameBufferOverflow??'drop-oldest',mode:this.options.operatingMode,recordingProfile:this.options.recordingProfile==='diagnostic'?'extended':this.options.recordingProfile==='extended'?'research':'standard',retainCalibrationFaceReference:this.headConfig.enabled,onFrame:this.headConfig.enabled?frame=>this.observeHead(frame):undefined});
     window.addEventListener('pagehide',this.pagehide);
   }
+  async runCameraQualityGate(panel,status) {
+    if(!this.cameraGate.enabled)return;
+    if(this.cameraGateAccepted&&this.cameraGateRuntime===this.runtime)return;
+    this.cameraGateAccepted=false;this.cameraGateRuntime=null;
+    const controller=new AbortController();this.cameraGateAbort=controller;
+    const signal=controller.signal;
+    const area=node('div');
+    area.style.cssText='margin:12px auto;padding:14px;border:1px solid #cbd5e1;border-radius:10px;max-width:620px;background:#f8fafc;text-align:center;';
+    const heading=node('h3','Camera frame-rate check');
+    const detail=node('p','Keep this tab visible. Use even lighting on your face and avoid bright lights behind you.');
+    const controls=node('div');
+    area.append(heading,detail,controls);panel.append(area);
+    const choice=()=>new Promise((resolve,reject)=>{
+      const retry=node('button','Check again'),end=node('button','End session');
+      retry.style.cssText='padding:10px 16px;background:#166534;color:white;border:0;border-radius:8px;cursor:pointer;margin:4px;';
+      end.style.cssText='padding:10px 16px;background:white;color:#172033;border:1px solid #cbd5e1;border-radius:8px;cursor:pointer;margin:4px;';
+      const clean=()=>{signal.removeEventListener('abort',cancel);retry.remove();end.remove();};
+      const cancel=()=>{clean();reject(new Error('Camera check cancelled'));};
+      retry.onclick=()=>{clean();resolve(true);};
+      end.onclick=()=>{clean();resolve(false);};
+      signal.addEventListener('abort',cancel,{once:true});
+      controls.append(retry,end);
+      if(signal.aborted)cancel();
+    });
+    try {
+      while(!signal.aborted){
+        status.textContent='Checking camera frame rate…';
+        detail.textContent='Keep this tab visible while the camera is checked for '+(this.cameraGate.durationMs/1000)+' seconds. Keep your face evenly lit.';
+        const measurement=await measureCameraDelivery(this.video,{durationMs:this.cameraGate.durationMs,signal});
+        const passed=evaluateCameraDelivery(measurement,this.cameraGate.minFps);
+        this.cameraGateAttempts.push({attempt:this.cameraGateAttempts.length+1,timestamp:now(),minFps:this.cameraGate.minFps,configuredFps:this.camera?.frameRate??null,...measurement,passed});
+        if(passed){
+          this.cameraGateAccepted=true;this.cameraGateRuntime=this.runtime;
+          status.textContent='Camera check passed ('+measurement.fps.toFixed(1)+' frames/s). Preparing calibration…';
+          return;
+        }
+        const rate=Number.isFinite(measurement.fps)?measurement.fps.toFixed(1)+' frames/s':'No reliable frame-rate measurement';
+        status.textContent=rate+' · required: '+this.cameraGate.minFps+' frames/s.';
+        detail.textContent=measurement.reason==='tab_not_visible'?'Keep the experiment tab in the foreground and check again.':measurement.reason==='video_frame_callbacks_unavailable'?'This browser cannot measure camera delivery. Use a supported desktop browser or end the session.':'Improve front-facing lighting (for example, switch on a desk lamp), avoid backlighting, and close other camera applications or experiment tabs. A low frame rate can also reflect camera or computer limitations. Then check again.';
+        if(!await choice()){
+          const error=new Error('Participant ended camera quality check');error.cameraGateEnded=true;throw error;
+        }
+      }
+      throw new Error('Camera check cancelled');
+    }finally{
+      area.remove();
+      if(this.cameraGateAbort===controller)this.cameraGateAbort=null;
+    }
+  }
   async setup() {
     // Wait before mounting the instructions, so text and inline SVGs appear
     // in the same render. lab.js displays its existing preparing screen if
@@ -544,6 +660,7 @@ export class OpenEyeTrackLabAdapter {
           status.textContent = 'Loading eye tracker…';
           await this.initialize();
           this.camera = await this.runtime.setConnectionState(true,{frameRate:60});
+          await this.runCameraQualityGate(panel,status);
           overlay.remove();
           config = this.sdk.defaultCalibrationConfig();
           Object.assign(config,{points,repetitions});
@@ -576,6 +693,7 @@ export class OpenEyeTrackLabAdapter {
             verdict.blockingIssues.push('Fullscreen is required');
           }
         } catch (error) {
+          if(error?.cameraGateEnded){fail(error);return;}
           verdict = {passed:false,accepted:false,qualityGateEnabled:this.options.calibrationQualityGate,qualityGateBypassed:false,issues:[String(error)],blockingIssues:[String(error)]};
           after = geometry();
           // Recreate the runtime after initialization/setup errors, not ordinary quality failures.
@@ -641,6 +759,7 @@ export class OpenEyeTrackLabAdapter {
   }
   start() {
     if(this.options.requireFullscreen && document.fullscreenElement!==document.documentElement) throw new Error('Fullscreen was exited after calibration');
+    if(this.cameraGate.enabled&&!this.cameraGateAccepted)throw Error('Complete camera quality check before recording');
     if (!this.setupAccepted || !this.runtime?.hasCalibration()) throw new Error('Complete acceptable calibration before recording');
     if (JSON.stringify(this.acceptedGeometry)!==JSON.stringify(geometry())) throw new Error('Viewport changed after validation');
     this.runtime.clearMessages();
@@ -1200,7 +1319,7 @@ export class OpenEyeTrackLabAdapter {
       const blinkEvents=this.runtime.getBlinkEvents?.()??[];
       const blinkSettings=this.runtime.getBlinkSettings?.()??null;
       const bufferedFrames=this.runtime.getBufferedFrameResults?.()??[];
-      const metadata = {frameBuffer:this.runtime.getFrameBufferDiagnostics?.()??null,adapterVersion:ADAPTER_VERSION,blinkSettings,prolificId:this.prolificId,readingBreakSettings:this.readingBreakConfig,readingBreakEvents:this.readingBreakEvents,incompleteReason:this.incompleteReason,headSettings:this.headConfig,headEvents:this.headEvents,headReferenceDistance:this.headReferenceDistance??null,driftSettings:this.driftConfig,driftSlots:this.driftSlot,driftChecks:this.driftCounter,fullscreenRequired:this.options.requireFullscreen,fullscreenEnteredByStudy:this.enteredFullscreen,sampleSchema:sampleExport.schema,recordingSettings:{samplingStrategy:this.options.samplingStrategy??'camera',operatingMode:this.options.operatingMode,blinkDetection:this.options.blinkDetection,recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
+      const metadata = {cameraQualityGate:{...this.cameraGate,accepted:this.cameraGate.enabled?this.cameraGateAccepted:null,attempts:this.cameraGateAttempts},frameBuffer:this.runtime.getFrameBufferDiagnostics?.()??null,adapterVersion:ADAPTER_VERSION,blinkSettings,prolificId:this.prolificId,readingBreakSettings:this.readingBreakConfig,readingBreakEvents:this.readingBreakEvents,incompleteReason:this.incompleteReason,headSettings:this.headConfig,headEvents:this.headEvents,headReferenceDistance:this.headReferenceDistance??null,driftSettings:this.driftConfig,driftSlots:this.driftSlot,driftChecks:this.driftCounter,fullscreenRequired:this.options.requireFullscreen,fullscreenEnteredByStudy:this.enteredFullscreen,sampleSchema:sampleExport.schema,recordingSettings:{samplingStrategy:this.options.samplingStrategy??'camera',operatingMode:this.options.operatingMode,blinkDetection:this.options.blinkDetection,recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
       this.result = {metadata,samples,messages,markers:this.markers,blinkEvents};
       // Commit before root completion, so native lab.js transmit / JATOS
       // export sees gaze records in the same data array as behavioural rows.
@@ -1228,6 +1347,7 @@ export class OpenEyeTrackLabAdapter {
   getRecordingData() { return this.result?.samples ?? []; }
   sendMessage(text) { if (this.recording) this.runtime.sendMessage(String(text)); }
   close() {
+    this.cameraGateAbort?.abort();
     for (const dispose of this.readingDisposers) dispose();
     this.recording = false;
     this.stopTiming();

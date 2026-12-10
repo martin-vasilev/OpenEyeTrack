@@ -147,7 +147,7 @@ for (const name of ['pro-anti-saccade','provo-large-print-reading','scene-viewin
   }
   visit('root');
   assert.equal(seen.size,Object.keys(s.components).length);
-  assert.equal(s.components['5'].parameters.length,name==='provo-large-print-reading'?42:38);
+  assert.equal(s.components['5'].parameters.length,name==='provo-large-print-reading'?45:38);
   for(const [key,value,type] of [['operatingMode','normal','string'],['blinkDetection','true','boolean'],['recordingProfile','standard','string'],['compactData','true','boolean'],['timingDiagnostics','false','boolean'],['gazeDecimalPlaces','-1','number']]) {
     const p=s.components['5'].parameters.find(p=>p.name===key);
     assert.deepEqual([p?.value,p?.type],[value,type]);
@@ -854,3 +854,30 @@ assert.throws(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'invalid'}),/fram
 
 assert.throws(()=>new OpenEyeTrackLabAdapter({samplingStrategy:'elg-result'}),/requires buffered/);
 assert.throws(()=>new OpenEyeTrackLabAdapter({samplingStrategy:'invalid'}),/samplingStrategy/);
+
+const {resolveCameraGateOptions,measureCameraDelivery,evaluateCameraDelivery}=await import('./adapter.mjs');
+assert.deepEqual(resolveCameraGateOptions(),{enabled:false,minFps:25,durationMs:5000});
+assert.deepEqual(resolveCameraGateOptions({cameraQualityGate:true,cameraMinFps:18,cameraCheckDurationMs:3000}),{enabled:true,minFps:18,durationMs:3000});
+for(const opts of [{cameraQualityGate:'true'},{cameraMinFps:0},{cameraCheckDurationMs:100}])assert.throws(()=>resolveCameraGateOptions(opts));
+function simulatedCamera(hz,{gapEvery=0,duplicateEvery=0,hidden=false}={}){
+ let count=0,media=0,presented=0,cancelled=new Set();
+ const doc={hidden,addEventListener(){},removeEventListener(){}};
+ return {ownerDocument:doc,requestVideoFrameCallback(cb){const id=++count;queueMicrotask(()=>{if(cancelled.has(id))return;const duplicate=duplicateEvery&&id%duplicateEvery===0;if(!duplicate)media+=1/hz;presented+=gapEvery&&id%gapEvery===0?2:1;cb(id*1000/hz,{mediaTime:media,presentedFrames:presented});});return id;},cancelVideoFrameCallback(id){cancelled.add(id);}};
+}
+const fast=await measureCameraDelivery(simulatedCamera(30),{durationMs:2000});
+const slow=await measureCameraDelivery(simulatedCamera(20),{durationMs:2000});
+assert.ok(Math.abs(fast.fps-30)<0.001);
+assert.ok(Math.abs(slow.fps-20)<0.001);
+assert.equal(evaluateCameraDelivery(fast,25),true);
+assert.equal(evaluateCameraDelivery(slow,25),false);
+const gaps=await measureCameraDelivery(simulatedCamera(30,{gapEvery:5,duplicateEvery:10}),{durationMs:2000});
+assert.ok(gaps.browserPresentedGaps>0&&gaps.duplicates>0&&gaps.fps<30);
+assert.equal((await measureCameraDelivery(simulatedCamera(30,{hidden:true}),{durationMs:2000})).reason,'tab_not_visible');
+assert.equal((await measureCameraDelivery({},{durationMs:2000})).valid,false);
+const abort=new AbortController();abort.abort();
+await assert.rejects(measureCameraDelivery(simulatedCamera(30),{durationMs:2000,signal:abort.signal}),/cancelled/);
+assert.equal(exportedMeta.cameraQualityGate.enabled,false);
+const blocked=new OpenEyeTrackLabAdapter({cameraQualityGate:true});assert.throws(()=>blocked.start(),/camera quality check/i);
+const gateParams=loadTemplate('provo-large-print-reading').components['5'].parameters;
+assert.deepEqual(gateParams.slice(-3).map(x=>[x.name,x.value,x.type]),[['cameraQualityGate','false','boolean'],['cameraMinFps','25','number'],['cameraCheckDurationMs','5000','number']]);
+console.log('Optional pre-calibration camera delivery gate: settings, 30/20 Hz, duplicates, gaps, hidden tab, unsupported browser, abort and recording block checks passed.');

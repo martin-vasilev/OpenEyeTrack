@@ -45,3 +45,15 @@ In the preview ten-passage reading template select frameAcquisition = buffered, 
 ## Experimental result-driven recording
 
 In the preview large-print reading template set frameAcquisition=buffered and samplingStrategy=elg-result. The default camera strategy is unchanged. Each completed buffered ELG result produces one sample, using source acquisition time (timestamp), source media time and source callback ID (frameId), acquisition-time trial/calibration/blink context, and a separate gazePublicationTimestampMs. landmarkAgeMs records the age of cached MediaPipe landmarks at acquisition. A separate adaptive filter updates once per completed estimate; live gaze and calibration still use the legacy pipeline. Events in the independent messages log remain authoritative (an overflow can discard a frame carrying an event). Calibration mismatch produces null mapped gaze rather than applying a new model to old frames. FinishRecording drains the bounded queue before finalising; direct synchronous stopRecording cancels waiting frames as before. Standard profile gains two experimental columns. No images exported. Compare frameBuffer.completed, resultRecorded, resultRecordFailed and unique saved ELG IDs. This is not a validated physical camera exposure timestamp.
+
+## Optional pre-calibration camera delivery gate (dev)
+
+The result-driven near-30 Hz milestone is preserved at milestone/result-driven-30hz, commit 8cae82f6fd79bbf5feb05b005eae0a46fc11fc37. In the preview ten-passage Provo template, OET: Setup → Parameters:
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| cameraQualityGate | false | Enable a blocking pre-calibration frame-delivery check |
+| cameraMinFps | 25 | Minimum measured unique video callback frequency, Hz |
+| cameraCheckDurationMs | 5000 | Measurement window, 2000–15000 ms |
+
+After camera connection and before calibration, measure distinct video media timestamps using requestVideoFrameCallback. The conservative observed rate is the smaller of callback-clock and media-clock rates; duplicate media timestamps are not counted, presented-frame gaps are diagnostic. The normal runtime's MediaPipe loop is already active, but ELG calibration and recording are not started. On failure, participants see measured/required rates and advice to improve front-facing illumination, close other camera apps, and retry; they can end the session instead. The gate is strict when enabled, has no participant bypass, and is independent of calibration accuracy. Successful checks are reused for calibration retries on the same runtime. Unsupported callbacks, hidden tabs and timeouts do not pass. On completed study export, metadata.cameraQualityGate stores settings and attempted measurements, including failed checks before eventual success. An abandoned setup does not produce a completed recording. No images or new per-sample fields are exported. This measures browser frame delivery, not illuminance or physical sensor exposure, and a low rate is not necessarily caused by lighting. Default off preserves old setup. Lower the threshold for intentionally lower-rate cameras. Physical browser and lighting tests remain necessary.

@@ -94,3 +94,15 @@ Set operatingMode to normal or dev in OET: Setup. Standard retains the 31 approv
 ## Troubleshooting startup
 
 If Preview remains on “Loading experiment…”, open the browser console (F12), reload and inspect the first error from root after:prepare. Parameter values are case-sensitive: use medium, not meduim; use normal or dev; diagnostic requires dev. Refresh Builder and download the current template again if the adapter URL is stale. A successful CI check does not guarantee browser permission, font or cross-origin loading success. Test the exported study on the intended HTTPS host. For interpretation of timestamps and sample fields see [the data guide](../../docs/recording-data.md).
+
+## Optional pre-calibration camera delivery gate (dev)
+
+The result-driven near-30 Hz milestone is preserved at milestone/result-driven-30hz, commit 8cae82f6fd79bbf5feb05b005eae0a46fc11fc37. In the preview ten-passage Provo template, OET: Setup → Parameters:
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| cameraQualityGate | false | Enable a blocking pre-calibration frame-delivery check |
+| cameraMinFps | 25 | Minimum measured unique video callback frequency, Hz |
+| cameraCheckDurationMs | 5000 | Measurement window, 2000–15000 ms |
+
+After camera connection and before calibration, measure distinct video media timestamps using requestVideoFrameCallback. The conservative observed rate is the smaller of callback-clock and media-clock rates; duplicate media timestamps are not counted, presented-frame gaps are diagnostic. The normal runtime's MediaPipe loop is already active, but ELG calibration and recording are not started. On failure, participants see measured/required rates and advice to improve front-facing illumination, close other camera apps, and retry; they can end the session instead. The gate is strict when enabled, has no participant bypass, and is independent of calibration accuracy. Successful checks are reused for calibration retries on the same runtime. Unsupported callbacks, hidden tabs and timeouts do not pass. On completed study export, metadata.cameraQualityGate stores settings and attempted measurements, including failed checks before eventual success. An abandoned setup does not produce a completed recording. No images or new per-sample fields are exported. This measures browser frame delivery, not illuminance or physical sensor exposure, and a low rate is not necessarily caused by lighting. Default off preserves old setup. Lower the threshold for intentionally lower-rate cameras. Physical browser and lighting tests remain necessary.
