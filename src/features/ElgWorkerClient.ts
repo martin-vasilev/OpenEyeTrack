@@ -1,5 +1,5 @@
 import type {NormalizedLandmark} from "@mediapipe/tasks-vision";
-import type {ElgEyeFeatures} from "./ElgEyeTracker";
+import type {ElgEyeFeatures,PreparedElgInput} from "./ElgEyeTracker";
 import {updateElgDiagnostics,type ElgDiagnostics} from "./ElgDiagnostics";
 export class ElgWorkerClient {
  private worker:Worker|null=null;private blob:string|null=null;private ready:Promise<void>|null=null;
@@ -43,6 +43,17 @@ export class ElgWorkerClient {
    this.pending={id,resolve,reject,timer,sent};
    try{this.worker!.postMessage({type:"estimate",id,frame,face,acquisitionEpochMs:performance.timeOrigin+acquired,diagnostics},[frame]);}
    catch(error){frame.close();clearTimeout(timer);this.pending=null;this.stats.failed++;reject(error);}
+  });
+ }
+ // The prepared tensor is exclusively owned by this request; transfer detaches it on the producer.
+ inferPrepared(prepared:PreparedElgInput,acquired:number,diagnostics:boolean):Promise<ElgEyeFeatures|null>{
+  if(!this.worker||this.initResolve||this.pending)return Promise.reject(Error("ELG worker unavailable or busy"));
+  const id=++this.nextId,sent=performance.timeOrigin+performance.now();
+  return new Promise((resolve,reject)=>{
+   const timer=window.setTimeout(()=>this.fail(Error("ELG worker inference timed out")),10000);
+   this.pending={id,resolve,reject,timer,sent};
+   try{this.worker!.postMessage({type:"tensor",id,prepared,acquisitionEpochMs:performance.timeOrigin+acquired,diagnostics},[prepared.input.buffer as ArrayBuffer]);}
+   catch(error){clearTimeout(timer);this.pending=null;this.stats.failed++;reject(error);}
   });
  }
  get queueDepth(){return Number(this.pending!==null);}

@@ -460,8 +460,8 @@ export class OpenEyeTrackLabAdapter {
     this.cameraGate=resolveCameraGateOptions(this.options);
     this.cameraGateAttempts=[];this.cameraGateAccepted=false;this.cameraGateRuntime=null;this.cameraGateAbort=null;
     if(!['dual','paired'].includes(this.options.elgPreprocessing??'dual'))throw Error('Invalid elgPreprocessing');
-    if(!['main','worker'].includes(this.options.elgExecution??'main'))throw Error('Invalid elgExecution');
-    if(this.options.elgExecution==='worker'&&(this.options.frameAcquisition!=='stream-worker'||this.options.samplingStrategy!=='elg-result'))throw Error('ELG worker requires stream-worker and elg-result');
+    if(!['main','worker','hybrid'].includes(this.options.elgExecution??'main'))throw Error('Invalid elgExecution');
+    if(['worker','hybrid'].includes(this.options.elgExecution)&&(this.options.frameAcquisition!=='stream-worker'||this.options.samplingStrategy!=='elg-result'))throw Error('ELG worker requires stream-worker and elg-result');
     if(!['camera','elg-result'].includes(this.options.samplingStrategy??'camera'))throw Error('Invalid samplingStrategy');
     if(this.options.samplingStrategy==='elg-result'&&!['buffered','stream-worker'].includes(this.options.frameAcquisition??'camera'))throw Error('elg-result requires buffered or stream-worker frameAcquisition');
     if(!['camera','buffered','stream-worker'].includes(this.options.frameAcquisition??'camera'))throw Error('Invalid frameAcquisition');
@@ -522,7 +522,7 @@ export class OpenEyeTrackLabAdapter {
     if (!base.pathname.endsWith('/')) base.pathname += '/';
     this.base = base.href;
     const sdkUrl = new URL('openeyetrack.es.js',base);
-    sdkUrl.searchParams.set('adapter',ADAPTER_VERSION+'-paired1');
+    sdkUrl.searchParams.set('adapter',ADAPTER_VERSION+'-hybrid1');
     const sdk = await import(sdkUrl.href);
     if (String(sdk.OPEN_EYE_TRACK_API_VERSION) !== '1') throw new Error('Unsupported OpenEyeTrack Experiment API');
     this.sdk = sdk;

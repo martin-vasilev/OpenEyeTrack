@@ -26,3 +26,7 @@ Do not sacrifice spatial accuracy or recording integrity for sampling rate. Aspi
 ### Native ROI follow-up
 
 Extended NV12 frozen-frame benchmark motivates prediction equivalence before adopting native luminance. Next: actual ELG WASM model, same frame/geometry and session, compare raw iris centre, eight heatmap channel positions and confidence against dual and paired HTMLCanvas controls, RGBA affine full/ROI, native YUV full/ROI. Test multiple independent frames and gaze positions; no tracker default changes. Then hybrid pipeline and optional native worker if justified.
+
+### Hybrid ELG stage 1
+
+Five gaze-direction frozen-frame tests: paired HTMLCanvas exact prediction agreement; native NV12 ROI mean iris displacement 0.130 crop px, maximum 0.641 px; defer native integration. Experimental `elgExecution: hybrid` uses the existing main-thread preprocessing and transfers the prepared Float32 tensor and crop diagnostics to the existing inference worker. Sequential scheduling initially; one in-flight request, acquisition buffer unchanged. Next benchmark against paired/main before adding bounded latest-tensor producer/consumer overlap.

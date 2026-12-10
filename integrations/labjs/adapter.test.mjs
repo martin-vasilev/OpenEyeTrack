@@ -945,3 +945,6 @@ assert.equal(reading.components['5'].parameters.find(p=>p.name==='elgExecution')
 assert.equal(reading.components['5'].parameters.find(p=>p.name==='elgPreprocessing').value,'paired');
 assert.doesNotThrow(()=>new OpenEyeTrackLabAdapter({elgPreprocessing:'paired'}));
 assert.throws(()=>new OpenEyeTrackLabAdapter({elgPreprocessing:'bad'}),/elgPreprocessing/);
+
+assert.doesNotThrow(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',elgExecution:'hybrid'}));
+assert.throws(()=>new OpenEyeTrackLabAdapter({elgExecution:'hybrid'}),/ELG worker requires/);

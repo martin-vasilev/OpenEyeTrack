@@ -76,7 +76,7 @@ export interface OpenEyeTrackRuntimeOptions extends OpenEyeTrackRecordingOptions
   /** Experimental recording-only buffered acquisition; camera is the legacy default. */
   frameAcquisition?: "camera" | "buffered" | "stream-worker";
   /** Experimental recording-only ELG worker; requires stream-worker acquisition. */
-  elgExecution?: "main" | "worker";
+  elgExecution?: "main" | "worker" | "hybrid";
   elgPreprocessing?: "dual" | "paired";
   samplingStrategy?: "camera" | "elg-result";
   frameBufferCapacity?: number;
@@ -298,7 +298,9 @@ export class OpenEyeTrackRuntime {
     const releaseSource=()=>{if(!sourceReleased&&!(job.canvas instanceof HTMLCanvasElement)){sourceReleased=true;job.canvas.close();}};
     const run=async()=>{
       try{
-        const value=this.elgWorker&&!(job.canvas instanceof HTMLCanvasElement)
+        const value=this.options.elgExecution==="hybrid"&&this.elgWorker
+          ? await (()=>{const prepared=this.elgTracker.prepareInput(job.canvas,job.face,true,releaseSource);return prepared?this.elgWorker!.inferPrepared(prepared,job.acquired,this.mode==="dev"):Promise.resolve(null);})()
+          : this.elgWorker&&!(job.canvas instanceof HTMLCanvasElement)
           ? await (()=>{sourceReleased=true;return this.elgWorker!.estimate(job.canvas as VideoFrame,job.face,job.acquired,this.mode==="dev");})()
           : await this.elgTracker.estimate(job.canvas,job.face,true,job.acquired,releaseSource);
         if(value){
@@ -365,8 +367,8 @@ export class OpenEyeTrackRuntime {
     if(options.frameAcquisition!==undefined&&options.frameAcquisition!=="camera"&&options.frameAcquisition!=="buffered"&&options.frameAcquisition!=="stream-worker")throw Error("Invalid frame acquisition strategy");
     if(options.frameAcquisition==="buffered"&&typeof options.video.requestVideoFrameCallback!=="function")throw Error("Buffered acquisition requires requestVideoFrameCallback");
     if(options.elgPreprocessing!==undefined&&!["dual","paired"].includes(options.elgPreprocessing))throw Error("Invalid elgPreprocessing");
-    if(options.elgExecution!==undefined&&!["main","worker"].includes(options.elgExecution))throw Error("Invalid elgExecution");
-    if(options.elgExecution==="worker"&&(options.frameAcquisition!=="stream-worker"||options.samplingStrategy!=="elg-result"))throw Error("ELG worker requires stream-worker and elg-result");
+    if(options.elgExecution!==undefined&&!["main","worker","hybrid"].includes(options.elgExecution))throw Error("Invalid elgExecution");
+    if((options.elgExecution==="worker"||options.elgExecution==="hybrid")&&(options.frameAcquisition!=="stream-worker"||options.samplingStrategy!=="elg-result"))throw Error("ELG worker requires stream-worker and elg-result");
     this.frameQueue=new BoundedFrameQueue(options.frameBufferCapacity??(options.frameAcquisition==="stream-worker"?1:3),options.frameBufferOverflow??"drop-oldest",job=>this.releaseBufferCanvas(job.canvas));
     this.mode = options.mode ?? (options.recordDiagnostics ? "dev" : "normal");
     this.recordingProfile = options.recordingProfile ?? (this.mode === "dev" ? "extended" : "standard");
@@ -395,7 +397,7 @@ export class OpenEyeTrackRuntime {
       modelUrl: this.assets.elgModelUrl,
       ortWasmBaseUrl: this.assets.ortWasmBaseUrl
     });
-    this.elgWorker=options.elgExecution==="worker"?new ElgWorkerClient(options.assetBaseUrl!==undefined||options.assets?.baseUrl!==undefined||options.assets?.elgWorkerUrl!==undefined?this.assets.elgWorkerUrl:null,this.assets.elgModelUrl,this.assets.ortWasmBaseUrl,options.elgPreprocessing??"dual"):null;
+    this.elgWorker=(options.elgExecution==="worker"||options.elgExecution==="hybrid")?new ElgWorkerClient(options.assetBaseUrl!==undefined||options.assets?.baseUrl!==undefined||options.assets?.elgWorkerUrl!==undefined?this.assets.elgWorkerUrl:null,this.assets.elgModelUrl,this.assets.ortWasmBaseUrl,options.elgPreprocessing??"dual"):null;
     this.config = cloneConfig(options.calibrationConfig ?? defaultCalibrationConfig());
     this.sessionData = options.sessionData ?? new SessionDataManager();
     this.core = new OpenEyeTrack(options.video, {mode:this.mode,recordingProfile:this.recordingProfile});
