@@ -25,12 +25,38 @@ versioned.mkdir(parents=True,exist_ok=True)
 (versioned/"adapter.mjs").write_text(code)
 adapter_url=root+f"integrations/labjs/builds/{revision}/adapter.mjs"
 # Pin all published templates to the exact adapter, without changing source templates.
-for p in lab.rglob("*.study.json"):
+for p in [lab/"openeyetrack-example.study.json", *sorted((lab/"templates").glob("*.study.json"))]:
     value=p.read_text()
     value,n=re.subn(re.escape(root+"integrations/labjs/adapter.mjs")+r"(?:\?[^'\"\\\s]*)?",adapter_url,value)
     assert n>=1 and adapter_url in value,p
-    json.loads(value)
+    study=json.loads(value)
+    # Keep a revision-pinned copy for reproducibility and a revision-specific
+    # download of the latest-dev template to bypass stale catalog/download caches.
+    relative=p.relative_to(lab)
+    pinned=versioned/"pinned"/relative
+    pinned.parent.mkdir(parents=True,exist_ok=True)
+    pinned.write_text(value)
+    hook=next(h for h in study["components"]["root"]["messageHandlers"] if h["message"]=="after:prepare")
+    original="const { OpenEyeTrackLabAdapter } = await import('"+adapter_url+"');"
+    assert original in hook["code"],p
+    loader="""const oetBuildManifestURL = new URL('https://martin-vasilev.github.io/OpenEyeTrack/dev/integrations/labjs/build.json');
+oetBuildManifestURL.searchParams.set('request', String(Date.now()) + '-' + Math.random().toString(36).slice(2));
+const oetBuildResponse = await fetch(oetBuildManifestURL, {cache:'no-store'});
+if (!oetBuildResponse.ok) throw new Error('OpenEyeTrack development manifest unavailable. No trials will run.');
+const oetBuild = await oetBuildResponse.json();
+if (!/^[0-9a-f]{40}$/.test(oetBuild.buildId) || oetBuild.adapterUrl !== 'https://martin-vasilev.github.io/OpenEyeTrack/dev/integrations/labjs/builds/' + oetBuild.buildId + '/adapter.mjs') throw new Error('Invalid OpenEyeTrack development manifest. No trials will run.');
+const oetModule = await import(oetBuild.adapterUrl);
+if (oetModule.ADAPTER_BUILD_ID !== oetBuild.buildId) throw new Error('OpenEyeTrack adapter build mismatch. No trials will run.');
+const { OpenEyeTrackLabAdapter } = oetModule;"""
+    hook["code"]=hook["code"].replace(original,loader)
+    # Embed the revision that produced the template, separately from the
+    # revision resolved at runtime; post-deployment check verifies this.
+    study["components"]["root"]["messageHandlers"]=[{**h,"code":h["code"]+"\\n// OpenEyeTrack template built with "+revision+"; pinned adapter: "+adapter_url} if h is hook else h for h in study["components"]["root"]["messageHandlers"]]
+    value=json.dumps(study,ensure_ascii=False,indent=2)+"\\n"
     p.write_text(value)
+    latest=versioned/relative
+    latest.parent.mkdir(parents=True,exist_ok=True)
+    latest.write_text(value)
 manifest={"buildId":revision,"adapterUrl":adapter_url,"sdkBase":root+f"sdk/{version}/builds/{revision}/","templatesBase":root+"integrations/labjs/templates/","assetPolicy":"shared versioned model and WASM assets; revision-specific JavaScript and workers"}
 (lab/"build.json").write_text(json.dumps(manifest,indent=2)+"\n")
 # Give template downloads unique URLs automatically, including when the catalog itself was cached.
