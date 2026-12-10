@@ -7,7 +7,7 @@ export class ElgWorkerClient {
  private pending:{id:number;resolve:(v:ElgEyeFeatures|null)=>void;reject:(e:Error)=>void;timer:number;sent:number}|null=null;
  private initTimer:number|null=null;private nextId=0;
  readonly stats={completed:0,failed:0,sendToStartSumMs:0,returnSumMs:0,sendToStartMaxMs:0,returnMaxMs:0};
- constructor(private url:string|null,private modelUrl:string,private ortWasmBaseUrl:string){}
+ constructor(private url:string|null,private modelUrl:string,private ortWasmBaseUrl:string,private preprocessing:"dual"|"paired"="dual"){}
  initialize(diagnostics:boolean):Promise<void>{
   if(this.ready)return this.ready;
   try{
@@ -31,7 +31,7 @@ export class ElgWorkerClient {
   this.worker.onerror=e=>this.fail(Error(e.message||"ELG worker error"));
   this.worker.onmessageerror=()=>this.fail(Error("ELG worker message error"));
   this.initTimer=window.setTimeout(()=>this.fail(Error("ELG worker initialization timed out")),45000);
-  try{this.worker.postMessage({type:"init",modelUrl:this.modelUrl,ortWasmBaseUrl:this.ortWasmBaseUrl,diagnostics});}catch(error){this.fail(Error(String(error)));}
+  try{this.worker.postMessage({type:"init",modelUrl:this.modelUrl,ortWasmBaseUrl:this.ortWasmBaseUrl,diagnostics,preprocessing:this.preprocessing});}catch(error){this.fail(Error(String(error)));}
   return ready;
  }
  // Ownership is transferred synchronously on success; close locally on failure.

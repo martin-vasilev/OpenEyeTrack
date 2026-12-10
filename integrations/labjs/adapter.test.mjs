@@ -147,7 +147,7 @@ for (const name of ['pro-anti-saccade','provo-large-print-reading','scene-viewin
   }
   visit('root');
   assert.equal(seen.size,Object.keys(s.components).length);
-  assert.equal(s.components['5'].parameters.length,name==='provo-large-print-reading'?46:42);
+  assert.equal(s.components['5'].parameters.length,name==='provo-large-print-reading'?47:42);
   for(const [key,value,type] of [['operatingMode','normal','string'],['blinkDetection','true','boolean'],['recordingProfile','standard','string'],['compactData','true','boolean'],['timingDiagnostics','false','boolean'],['gazeDecimalPlaces','-1','number']]) {
     const p=s.components['5'].parameters.find(p=>p.name===key);
     assert.deepEqual([p?.value,p?.type],[value,type]);
@@ -939,3 +939,7 @@ assert.throws(()=>new OpenEyeTrackLabAdapter({elgExecution:'worker'}),/ELG worke
 assert.throws(()=>new OpenEyeTrackLabAdapter({elgExecution:'invalid'}),/elgExecution/);
 
 assert.equal(reading.components['5'].parameters.find(p=>p.name==='elgExecution').value,'main');
+
+assert.equal(reading.components['5'].parameters.find(p=>p.name==='elgPreprocessing').value,'paired');
+assert.doesNotThrow(()=>new OpenEyeTrackLabAdapter({elgPreprocessing:'paired'}));
+assert.throws(()=>new OpenEyeTrackLabAdapter({elgPreprocessing:'bad'}),/elgPreprocessing/);

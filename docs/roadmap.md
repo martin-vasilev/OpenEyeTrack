@@ -13,8 +13,8 @@ Current stable main: 6a196bbf. Experimental dev baseline: c92965b4, preserved at
 
 ## Immediate order
 
-- [ ] Standalone pixel-preprocessing benchmark with identical frozen source and eye geometry (current task).
-- [ ] Implement fastest numerically equivalent method in experimental SDK, verify real inference and accuracy.
+- [x] Standalone pixel-preprocessing benchmark with identical frozen source and eye geometry. Synthetic and NV12 webcam benchmark: paired HTMLCanvas 5.113→3.025 ms and 4.859→2.781 ms, exact tensor equivalence on both frames.
+- [ ] Verify implemented paired readback in real inference and accuracy; benchmark RGBA ROI and native YUV full/ROI luminance methods. Hybrid main crop + worker inference next if useful.
 - [ ] Controlled CPU/GPU comparisons.
 - [ ] Preserve a validated high-performance milestone.
 - [ ] Begin concurrent EyeLink infrastructure and scientific validation.

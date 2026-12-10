@@ -77,6 +77,7 @@ export interface OpenEyeTrackRuntimeOptions extends OpenEyeTrackRecordingOptions
   frameAcquisition?: "camera" | "buffered" | "stream-worker";
   /** Experimental recording-only ELG worker; requires stream-worker acquisition. */
   elgExecution?: "main" | "worker";
+  elgPreprocessing?: "dual" | "paired";
   samplingStrategy?: "camera" | "elg-result";
   frameBufferCapacity?: number;
   frameBufferOverflow?: "drop-oldest" | "drop-newest";
@@ -244,7 +245,7 @@ export class OpenEyeTrackRuntime {
       this.streamTimeout=window.setTimeout(()=>fail("Acquisition worker initialisation timed out"),10000);
     }catch(error){this.streamError=String(error);this.releaseStream();throw error;}
   }
-  getFrameBufferDiagnostics(){return {strategy:this.options.frameAcquisition??"camera",capacity:this.frameQueue.capacity,overflow:this.frameQueue.overflow,...this.bufferStats,samplingStrategy:this.options.samplingStrategy??"camera",resultRecorded:this.resultRecorded,resultRecordFailed:this.resultRecordFailed,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),resultsTruncated:this.bufferResultsTruncated,elgExecution:this.options.elgExecution??"main",elgWorker:this.elgWorker?{...this.elgWorker.stats}:null,stream:this.options.frameAcquisition==="stream-worker"?{route:this.streamRoute,error:this.streamError,worker:this.streamSummary,contextDrops:this.streamContextDrops,contextTiming:"main-thread receipt",landmarkAgeReference:"main-thread receipt",transferCount:this.streamTransfers,transferSumMs:this.streamTransferSumMs,transferMaxMs:this.streamTransferMaxMs,sourceClock:"VideoFrame.timestamp (microseconds); mediaTimestampMs is source-relative clock, not video.currentTime",acquisitionClock:"worker read epoch, not exposure"}:null};}
+  getFrameBufferDiagnostics(){return {strategy:this.options.frameAcquisition??"camera",capacity:this.frameQueue.capacity,overflow:this.frameQueue.overflow,...this.bufferStats,samplingStrategy:this.options.samplingStrategy??"camera",resultRecorded:this.resultRecorded,resultRecordFailed:this.resultRecordFailed,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),resultsTruncated:this.bufferResultsTruncated,elgExecution:this.options.elgExecution??"main",elgPreprocessing:this.options.elgPreprocessing??"dual",elgWorker:this.elgWorker?{...this.elgWorker.stats}:null,stream:this.options.frameAcquisition==="stream-worker"?{route:this.streamRoute,error:this.streamError,worker:this.streamSummary,contextDrops:this.streamContextDrops,contextTiming:"main-thread receipt",landmarkAgeReference:"main-thread receipt",transferCount:this.streamTransfers,transferSumMs:this.streamTransferSumMs,transferMaxMs:this.streamTransferMaxMs,sourceClock:"VideoFrame.timestamp (microseconds); mediaTimestampMs is source-relative clock, not video.currentTime",acquisitionClock:"worker read epoch, not exposure"}:null};}
   getBufferedFrameResults(){return this.bufferResults.map(r=>({...r}));}
   private startFrameBuffer(){
     if((this.options.frameAcquisition!=="buffered"&&this.options.frameAcquisition!=="stream-worker")||this.config.featureModel!=="elg")return;
@@ -363,6 +364,7 @@ export class OpenEyeTrackRuntime {
     if(options.frameAcquisition==='stream-worker'&&(options.samplingStrategy!=='elg-result'||(options.frameBufferOverflow??'drop-oldest')!=='drop-oldest'))throw Error('stream-worker requires elg-result and drop-oldest');
     if(options.frameAcquisition!==undefined&&options.frameAcquisition!=="camera"&&options.frameAcquisition!=="buffered"&&options.frameAcquisition!=="stream-worker")throw Error("Invalid frame acquisition strategy");
     if(options.frameAcquisition==="buffered"&&typeof options.video.requestVideoFrameCallback!=="function")throw Error("Buffered acquisition requires requestVideoFrameCallback");
+    if(options.elgPreprocessing!==undefined&&!["dual","paired"].includes(options.elgPreprocessing))throw Error("Invalid elgPreprocessing");
     if(options.elgExecution!==undefined&&!["main","worker"].includes(options.elgExecution))throw Error("Invalid elgExecution");
     if(options.elgExecution==="worker"&&(options.frameAcquisition!=="stream-worker"||options.samplingStrategy!=="elg-result"))throw Error("ELG worker requires stream-worker and elg-result");
     this.frameQueue=new BoundedFrameQueue(options.frameBufferCapacity??(options.frameAcquisition==="stream-worker"?1:3),options.frameBufferOverflow??"drop-oldest",job=>this.releaseBufferCanvas(job.canvas));
@@ -389,10 +391,11 @@ export class OpenEyeTrackRuntime {
     });
     this.elgTracker = new ElgEyeTracker({
       diagnostics: this.mode === "dev",
+      preprocessing: options.elgPreprocessing,
       modelUrl: this.assets.elgModelUrl,
       ortWasmBaseUrl: this.assets.ortWasmBaseUrl
     });
-    this.elgWorker=options.elgExecution==="worker"?new ElgWorkerClient(options.assetBaseUrl!==undefined||options.assets?.baseUrl!==undefined||options.assets?.elgWorkerUrl!==undefined?this.assets.elgWorkerUrl:null,this.assets.elgModelUrl,this.assets.ortWasmBaseUrl):null;
+    this.elgWorker=options.elgExecution==="worker"?new ElgWorkerClient(options.assetBaseUrl!==undefined||options.assets?.baseUrl!==undefined||options.assets?.elgWorkerUrl!==undefined?this.assets.elgWorkerUrl:null,this.assets.elgModelUrl,this.assets.ortWasmBaseUrl,options.elgPreprocessing??"dual"):null;
     this.config = cloneConfig(options.calibrationConfig ?? defaultCalibrationConfig());
     this.sessionData = options.sessionData ?? new SessionDataManager();
     this.core = new OpenEyeTrack(options.video, {mode:this.mode,recordingProfile:this.recordingProfile});

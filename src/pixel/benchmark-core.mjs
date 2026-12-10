@@ -8,7 +8,10 @@ export const METHODS=[
  {id:'direct-dual',label:'Direct VideoFrame crop + two readbacks'},
  {id:'direct-paired',label:'Direct VideoFrame crop + combined readback'},
  {id:'copyto-canvas',label:'copyTo RGBA + canvas crop/readback'},
- {id:'copyto-affine',label:'copyTo RGBA + CPU bilinear affine'}
+ {id:'copyto-affine',label:'copyTo RGBA + CPU bilinear affine'},
+ {id:'copyto-roi-affine',label:'copyTo RGBA binocular ROI + affine'},
+ {id:'copyto-native-affine',label:'copyTo native YUV full frame + luminance affine'},
+ {id:'copyto-native-roi-affine',label:'copyTo native YUV binocular ROI + luminance affine'}
 ];
 export function geometry(corners,width,height){
  if(!Array.isArray(corners)||corners.length!==2)throw Error('Two eye corner pairs required');
@@ -38,6 +41,25 @@ export function affineCrop(rgba,width,height,stride,offset,g,out){
   out[i+3]=255;
  }
 }
+// Bounding rectangle includes both rotated crop footprints and a bilinear halo.
+// Align to 2 pixels for 4:2:0 chroma. Coordinates are relative to visibleRect.
+export function binocularROI(geoms,width,height,originX=0,originY=0){
+ let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+ for(const g of geoms){const c=Math.cos(g.angle),s=Math.sin(g.angle),rx=Math.abs(c)*g.cw/2+Math.abs(s)*g.ch/2,ry=Math.abs(s)*g.cw/2+Math.abs(c)*g.ch/2;minX=Math.min(minX,g.cx-rx);maxX=Math.max(maxX,g.cx+rx);minY=Math.min(minY,g.cy-ry);maxY=Math.max(maxY,g.cy+ry);}
+ const x=Math.max(0,2*Math.floor((originX+minX-2)/2)-originX),y=Math.max(0,2*Math.floor((originY+minY-2)/2)-originY);
+ const right=Math.min(width,2*Math.ceil((originX+maxX+2)/2)-originX),bottom=Math.min(height,2*Math.ceil((originY+maxY+2)/2)-originY);
+ if(right<=x||bottom<=y)throw Error('Eye ROI outside visible frame');
+ return {x,y,width:right-x,height:bottom-y};
+}
+export function affineLuma(bytes,width,height,stride,offset,g,out){
+ const c=Math.cos(g.angle),s=Math.sin(g.angle);
+ const sample=(x,y)=>x>=0&&x<width&&y>=0&&y<height?bytes[offset+y*stride+x]:0;
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const u=(x+.5-W/2)*g.cw/W,v=(y+.5-H/2)*g.ch/H,sx=g.cx+c*u-s*v-.5,sy=g.cy+s*u+c*v-.5,ix=Math.floor(sx),iy=Math.floor(sy),fx=sx-ix,fy=sy-iy,i=(y*W+x)*4;
+  const value=Math.round((1-fy)*((1-fx)*sample(ix,iy)+fx*sample(ix+1,iy))+fy*((1-fx)*sample(ix,iy+1)+fx*sample(ix+1,iy+1)));
+  out[i]=out[i+1]=out[i+2]=value;out[i+3]=255;
+ }
+}
 export function compare(a,b){
  if(a.length!==b.length)throw Error('Tensor length mismatch');
  let sum=0,sq=0,max=0,exact=0,within=0;
@@ -55,7 +77,7 @@ function drawEye(ctx,source,g,offset){
  ctx.save();ctx.beginPath();ctx.rect(offset,0,W,H);ctx.clip();ctx.clearRect(offset,0,W,H);ctx.translate(offset+W/2,H/2);ctx.scale(W/g.cw,H/g.ch);ctx.rotate(-g.angle);ctx.translate(-g.cx,-g.cy);ctx.drawImage(source,0,0);ctx.restore();
 }
 function makeMethod(method,makeCanvas,width,height){
- const paired=method.includes('paired'),direct=method.startsWith('direct'),cpu=method.endsWith('-cpu'),copy=method.startsWith('copyto'),affine=method==='copyto-affine';
+ const paired=method.includes('paired'),direct=method.startsWith('direct'),cpu=method.endsWith('-cpu'),copy=method.startsWith('copyto'),affine=method.endsWith('-affine'),roi=method.includes('-roi-'),native=method.includes('-native-');
  const full=!direct&&!affine?makeCanvas(width,height):null,fullCtx=full?context(full,cpu||copy):null;
  const eye=affine?null:makeCanvas(paired?2*W:W,H),eyeCtx=eye?context(eye,true):null;
  const tensor=new Float32Array(2*N),gray=new Uint8Array(N),hist=new Uint32Array(256),cdf=new Uint32Array(256),cropped=new Uint8ClampedArray(N*4);
@@ -63,14 +85,17 @@ function makeMethod(method,makeCanvas,width,height){
  const info={fullCanvasHint:cpu||copy,eyeCanvasHint:true,fullAttributes:fullCtx?.getContextAttributes?.()??null,eyeAttributes:eyeCtx?.getContextAttributes?.()??null};
  async function run(frame,geoms,reverse=false){
   const t=tick();let copyMs=0,drawMs=0,readMs=0,normalizeMs=0,affineMs=0;
-  let source=frame;
+  let source=frame,region={x:0,y:0,width,height};
   if(copy){
    if(typeof frame.copyTo!=='function')throw Error('VideoFrame.copyTo unavailable');
    const rect=frame.visibleRect;
    if(!rect||rect.width!==width||rect.height!==height||frame.rotation||frame.flip)throw Error('copyTo comparison requires unrotated, unscaled visible frame');
-   const opts={format:'RGBA',rect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height}};
+   if(native&&!['NV12','I420','I420A','I422','I444'].includes(frame.format))throw Error('Native 8-bit YUV luminance method requires supported YUV format; got '+frame.format);
+   if(roi)region=binocularROI(geoms,width,height,rect.x,rect.y);
+   const opts={...(native?{}:{format:'RGBA'}),rect:{x:rect.x+region.x,y:rect.y+region.y,width:region.width,height:region.height}};
+   info.sourceFormat=frame.format;info.copyRegion={width:region.width,height:region.height};info.copyFormat=native?frame.format:'RGBA';
    let q=tick();
-   if(!bytes)bytes=new Uint8Array(frame.allocationSize(opts));
+   const size=frame.allocationSize(opts);if(!bytes||bytes.length!==size)bytes=new Uint8Array(size);info.copyBytes=size;
    layout=(await frame.copyTo(bytes,opts))[0];
    copyMs=tick()-q;
    if(!affine){
@@ -82,7 +107,7 @@ function makeMethod(method,makeCanvas,width,height){
   }else if(fullCtx){const q=tick();fullCtx.drawImage(frame,0,0,width,height);copyMs=tick()-q;source=full;}
   const order=reverse?[1,0]:[0,1];
   if(affine){
-   for(const i of order){let q=tick();affineCrop(bytes,width,height,layout.stride,layout.offset,geoms[i],cropped);affineMs+=tick()-q;q=tick();normalizeRGBA(cropped,W*4,0,tensor,i*N,gray,hist,cdf);normalizeMs+=tick()-q;}
+   for(const i of order){let q=tick();(native?affineLuma:affineCrop)(bytes,region.width,region.height,layout.stride,layout.offset,{...geoms[i],cx:geoms[i].cx-region.x,cy:geoms[i].cy-region.y},cropped);affineMs+=tick()-q;q=tick();normalizeRGBA(cropped,W*4,0,tensor,i*N,gray,hist,cdf);normalizeMs+=tick()-q;}
   }else if(paired){
    let q=tick();for(const i of order)drawEye(eyeCtx,source,geoms[i],i*W);drawMs+=tick()-q;
    q=tick();const pixels=eyeCtx.getImageData(0,0,2*W,H).data;readMs+=tick()-q;

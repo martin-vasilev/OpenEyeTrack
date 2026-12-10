@@ -89,7 +89,7 @@ $('start').onclick=async()=>{
   if(config.contexts==='all'&&!run.cancelled){try{if(typeof OffscreenCanvas==='undefined')throw Error('OffscreenCanvas unavailable');await local('Main OffscreenCanvas',(w,h)=>new OffscreenCanvas(w,h));}catch(e){if(run.cancelled)throw e;results.push({context:'Main OffscreenCanvas',error:String(e)});}}
   if(config.contexts!=='html'&&!run.cancelled){try{const out=await workerSuite(run,reference,config,pairs);results.push({context:'Worker OffscreenCanvas',...out});}catch(e){if(run.cancelled)throw e;results.push({context:'Worker OffscreenCanvas',error:String(e)});}}
   if(run.cancelled)throw Error('Benchmark cancelled or tab hidden');
-  lastResult={schemaVersion:1,benchmarkVersion:'pixel-1',config,source:{...source,width:frame.displayWidth,height:frame.displayHeight,format:frame.format},environment:{userAgent:navigator.userAgent,crossOriginIsolated:globalThis.crossOriginIsolated,hardwareConcurrency:navigator.hardwareConcurrency},contexts:results};
+  lastResult={schemaVersion:1,benchmarkVersion:'pixel-2',config,source:{...source,width:frame.displayWidth,height:frame.displayHeight,format:frame.format},environment:{userAgent:navigator.userAgent,crossOriginIsolated:globalThis.crossOriginIsolated,hardwareConcurrency:navigator.hardwareConcurrency},contexts:results};
   // Geometry and image/tensor values are intentionally not exported.
   render(lastResult);status('Complete. Export the JSON; repeat with a real frozen webcam frame.');
  }catch(e){status(String(e));}
