@@ -3,6 +3,8 @@
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
 export const ADAPTER_VERSION = '0.4.19';
+// Replaced by the preview publisher; local/stable source remains portable.
+export const ADAPTER_BUILD_ID = 'unpublished';
 // Camera delivery is a temporal QC proxy, not a measurement of illumination.
 export function resolveCameraGateOptions(options={}) {
   const enabled=options.cameraQualityGate??false;
@@ -157,6 +159,16 @@ export function decodeSampleChunk(payload,constants={}) {
   return result;
 }
 const DEFAULT_BASE = 'https://martin-vasilev.github.io/OpenEyeTrack/sdk/0.3.0/';
+export function assertMatchingBuild(expected,actual){
+  if(expected!=='unpublished'&&expected!==actual)throw Error('OpenEyeTrack build mismatch: expected '+expected+', received '+String(actual)+'. No trials will run.');
+}
+export function assertExecutionMode(runtime,options){
+  const actual=runtime.getFrameBufferDiagnostics?.();
+  const requested=options.elgExecution??'main';
+  if(requested!=='main'&&actual?.elgExecution!==requested)throw Error('Requested ELG execution '+requested+' is unavailable in this SDK. No trials will run.');
+  if(options.samplingStrategy==='elg-result'&&actual?.samplingStrategy!=='elg-result')throw Error('Requested result-driven recording is unavailable. No trials will run.');
+  if(options.frameAcquisition&&options.frameAcquisition!=='camera'&&actual?.strategy!==options.frameAcquisition)throw Error('Requested frame acquisition is unavailable. No trials will run.');
+}
 const now = () => performance.timeOrigin + performance.now();
 const geometry = () => ({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,fullscreen:!!document.fullscreenElement});
 export function evaluateCalibration(result, config, limits, changed=false) {
@@ -522,9 +534,10 @@ export class OpenEyeTrackLabAdapter {
     if (!base.pathname.endsWith('/')) base.pathname += '/';
     this.base = base.href;
     const sdkUrl = new URL('openeyetrack.es.js',base);
-    sdkUrl.searchParams.set('adapter',ADAPTER_VERSION+'-hybrid1');
+    sdkUrl.searchParams.set('build',ADAPTER_BUILD_ID==='unpublished'?ADAPTER_VERSION:ADAPTER_BUILD_ID);
     const sdk = await import(sdkUrl.href);
     if (String(sdk.OPEN_EYE_TRACK_API_VERSION) !== '1') throw new Error('Unsupported OpenEyeTrack Experiment API');
+    assertMatchingBuild(ADAPTER_BUILD_ID,sdk.OPEN_EYE_TRACK_BUILD_ID);
     this.sdk = sdk;
     return sdk;
   }
@@ -553,6 +566,13 @@ export class OpenEyeTrackLabAdapter {
     // Worker constructor requires a same-origin entry. The blob imports the
     // packaged module via CORS; the SDK passes absolute model and WASM URLs.
     const assets = {};
+    // Preview bundles use immutable code paths; shared large assets remain in the versioned SDK asset directory.
+    if(ADAPTER_BUILD_ID!=='unpublished'){
+      const shared=new URL('../../',base);
+      assets.modelsBaseUrl=new URL('models/',shared).href;
+      assets.ortWasmBaseUrl=new URL('ort/',shared).href;
+      assets.mediapipeWasmBaseUrl=new URL('mediapipe/wasm/',shared).href;
+    }
     if (worker.origin !== location.origin) {
       this.workerBlob = URL.createObjectURL(new Blob(['import '+JSON.stringify(worker.href)+';'],{type:'text/javascript'}));
       assets.faceLandmarkerWorkerUrl = this.workerBlob;
@@ -562,6 +582,7 @@ export class OpenEyeTrackLabAdapter {
     video.style.cssText = 'position:fixed;left:-10000px;top:0;width:240px;height:180px;pointer-events:none;';
     document.body.append(video);
     this.runtime = new sdk.OpenEyeTrackRuntime({video,assetBaseUrl:base.href,assets,blinkDetection:this.options.blinkDetection,elgExecution:this.options.elgExecution??'main',elgPreprocessing:this.options.elgPreprocessing??'dual',samplingStrategy:this.options.samplingStrategy??'camera',frameAcquisition:this.options.frameAcquisition??'camera',frameBufferCapacity:this.options.frameBufferCapacity??(this.options.frameAcquisition==='stream-worker'?1:3),frameBufferOverflow:this.options.frameBufferOverflow??'drop-oldest',mode:this.options.operatingMode,recordingProfile:this.options.recordingProfile==='diagnostic'?'extended':this.options.recordingProfile==='extended'?'research':'standard',retainCalibrationFaceReference:this.headConfig.enabled,onFrame:this.headConfig.enabled?frame=>this.observeHead(frame):undefined});
+    assertExecutionMode(this.runtime,this.options);
     window.addEventListener('pagehide',this.pagehide);
   }
   async runCameraQualityGate(panel,status,preparationNodes=[]) {
@@ -657,7 +678,9 @@ export class OpenEyeTrackLabAdapter {
     button.style.cssText='padding:11px 17px;background:#172033;color:white;border:0;border-radius:9px;font:700 15px system-ui;cursor:pointer;';
     const status = node('p');
     status.setAttribute('role','status');
-    panel.append(title,text,privacy,guide,button,status); overlay.append(panel);
+    const buildLabel=node('p','OpenEyeTrack build '+String(this.sdk?.OPEN_EYE_TRACK_BUILD_ID??'unknown').slice(0,12)+' · ELG '+(this.options.elgExecution??'main')+' · '+(this.options.elgPreprocessing??'dual'));
+    buildLabel.style.cssText='font:12px monospace;color:#475569;margin:6px 0;';
+    panel.append(title,buildLabel,text,privacy,guide,button,status); overlay.append(panel);
     await new Promise((resolve,reject) => {
       const abort = node('button','End session');
       abort.style.cssText='padding:9px 14px;background:white;color:#172033;border:1px solid #cbd5e1;border-radius:9px;font:15px system-ui;cursor:pointer;';
@@ -1344,7 +1367,7 @@ export class OpenEyeTrackLabAdapter {
       const blinkEvents=this.runtime.getBlinkEvents?.()??[];
       const blinkSettings=this.runtime.getBlinkSettings?.()??null;
       const bufferedFrames=this.runtime.getBufferedFrameResults?.()??[];
-      const metadata = {cameraQualityGate:{...this.cameraGate,accepted:this.cameraGate.enabled?this.cameraGateAccepted:null,attempts:this.cameraGateAttempts},frameBuffer:this.runtime.getFrameBufferDiagnostics?.()??null,adapterVersion:ADAPTER_VERSION,blinkSettings,prolificId:this.prolificId,readingBreakSettings:this.readingBreakConfig,readingBreakEvents:this.readingBreakEvents,incompleteReason:this.incompleteReason,headSettings:this.headConfig,headEvents:this.headEvents,headReferenceDistance:this.headReferenceDistance??null,driftSettings:this.driftConfig,driftSlots:this.driftSlot,driftChecks:this.driftCounter,fullscreenRequired:this.options.requireFullscreen,fullscreenEnteredByStudy:this.enteredFullscreen,sampleSchema:sampleExport.schema,recordingSettings:{samplingStrategy:this.options.samplingStrategy??'camera',operatingMode:this.options.operatingMode,blinkDetection:this.options.blinkDetection,recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
+      const metadata = {cameraQualityGate:{...this.cameraGate,accepted:this.cameraGate.enabled?this.cameraGateAccepted:null,attempts:this.cameraGateAttempts},frameBuffer:this.runtime.getFrameBufferDiagnostics?.()??null,adapterVersion:ADAPTER_VERSION,adapterBuildId:ADAPTER_BUILD_ID,sdkBuildId:this.sdk.OPEN_EYE_TRACK_BUILD_ID??null,requestedElgExecution:this.options.elgExecution??'main',blinkSettings,prolificId:this.prolificId,readingBreakSettings:this.readingBreakConfig,readingBreakEvents:this.readingBreakEvents,incompleteReason:this.incompleteReason,headSettings:this.headConfig,headEvents:this.headEvents,headReferenceDistance:this.headReferenceDistance??null,driftSettings:this.driftConfig,driftSlots:this.driftSlot,driftChecks:this.driftCounter,fullscreenRequired:this.options.requireFullscreen,fullscreenEnteredByStudy:this.enteredFullscreen,sampleSchema:sampleExport.schema,recordingSettings:{samplingStrategy:this.options.samplingStrategy??'camera',operatingMode:this.options.operatingMode,blinkDetection:this.options.blinkDetection,recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
       this.result = {metadata,samples,messages,markers:this.markers,blinkEvents};
       // Commit before root completion, so native lab.js transmit / JATOS
       // export sees gaze records in the same data array as behavioural rows.

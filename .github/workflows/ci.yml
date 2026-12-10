@@ -62,4 +62,6 @@ jobs:
         run: npm run build
 
       - name: Check Pages publication script syntax
-        run: bash -n scripts/publish-pages-sdk.sh
+        run: |
+          bash -n scripts/publish-pages-sdk.sh
+          python3 -m py_compile scripts/stamp-preview.py

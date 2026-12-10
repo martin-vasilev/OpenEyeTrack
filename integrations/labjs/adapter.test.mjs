@@ -948,3 +948,9 @@ assert.throws(()=>new OpenEyeTrackLabAdapter({elgPreprocessing:'bad'}),/elgPrepr
 
 assert.doesNotThrow(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',elgExecution:'hybrid'}));
 assert.throws(()=>new OpenEyeTrackLabAdapter({elgExecution:'hybrid'}),/ELG worker requires/);
+
+const {assertMatchingBuild,assertExecutionMode}=await import('./adapter.mjs');
+assert.doesNotThrow(()=>assertMatchingBuild('abc','abc'));
+assert.throws(()=>assertMatchingBuild('abc','old'),/build mismatch/);
+assert.throws(()=>assertExecutionMode({}, {elgExecution:'hybrid'}),/unavailable/);
+assert.doesNotThrow(()=>assertExecutionMode({getFrameBufferDiagnostics:()=>({elgExecution:'hybrid',strategy:'stream-worker',samplingStrategy:'elg-result'})},{elgExecution:'hybrid',frameAcquisition:'stream-worker',samplingStrategy:'elg-result'}));
