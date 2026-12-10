@@ -147,7 +147,7 @@ for (const name of ['pro-anti-saccade','provo-large-print-reading','scene-viewin
   }
   visit('root');
   assert.equal(seen.size,Object.keys(s.components).length);
-  assert.equal(s.components['5'].parameters.length,name==='provo-large-print-reading'?45:38);
+  assert.equal(s.components['5'].parameters.length,name==='provo-large-print-reading'?45:42);
   for(const [key,value,type] of [['operatingMode','normal','string'],['blinkDetection','true','boolean'],['recordingProfile','standard','string'],['compactData','true','boolean'],['timingDiagnostics','false','boolean'],['gazeDecimalPlaces','-1','number']]) {
     const p=s.components['5'].parameters.find(p=>p.name===key);
     assert.deepEqual([p?.value,p?.type],[value,type]);
@@ -920,3 +920,12 @@ console.log('Optional pre-calibration camera delivery gate: settings, 30/20 Hz, 
  }finally{globalThis.document=oldDocument;}
 }
 console.log('Dedicated camera gate screen, preparation restoration and disabled path passed.');
+
+for(const template of [study,pro,reading,scene,fullPilot]){
+ const params=Object.fromEntries(template.components['5'].parameters.map(p=>[p.name,p.value]));
+ assert.equal(params.frameAcquisition,'buffered');assert.equal(params.samplingStrategy,'elg-result');assert.equal(params.frameBufferCapacity,'3');assert.equal(params.frameBufferOverflow,'drop-oldest');assert.notEqual(params.cameraQualityGate,'true');
+ const hook=template.components.root.messageHandlers.find(h=>h.message==='after:prepare').code;
+ assert.ok(hook.includes("frameAcquisition: calibration.frameAcquisition ?? 'buffered'"));
+ assert.ok(hook.includes("samplingStrategy: calibration.samplingStrategy ?? 'elg-result'"));
+}
+console.log('All five preview templates default to buffered result-driven recording, gate remains off.');
