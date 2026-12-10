@@ -147,7 +147,7 @@ for (const name of ['pro-anti-saccade','provo-large-print-reading','scene-viewin
   }
   visit('root');
   assert.equal(seen.size,Object.keys(s.components).length);
-  assert.equal(s.components['5'].parameters.length,name==='provo-large-print-reading'?47:42);
+  assert.equal(s.components['5'].parameters.length,name==='provo-large-print-reading'?47:44);
   for(const [key,value,type] of [['operatingMode','normal','string'],['blinkDetection','true','boolean'],['recordingProfile','standard','string'],['compactData','true','boolean'],['timingDiagnostics','false','boolean'],['gazeDecimalPlaces','-1','number']]) {
     const p=s.components['5'].parameters.find(p=>p.name===key);
     assert.deepEqual([p?.value,p?.type],[value,type]);
@@ -923,8 +923,10 @@ console.log('Dedicated camera gate screen, preparation restoration and disabled 
 
 for(const template of [study,pro,reading,scene,fullPilot]){
  const params=Object.fromEntries(template.components['5'].parameters.map(p=>[p.name,p.value]));
+ assert.equal(params.elgExecution,'main');assert.equal(params.elgPreprocessing,'paired');
  assert.equal(params.frameAcquisition,'stream-worker');assert.equal(params.samplingStrategy,'elg-result');assert.equal(params.frameBufferCapacity,'1');assert.equal(params.frameBufferOverflow,'drop-oldest');assert.notEqual(params.cameraQualityGate,'true');assert.equal(params.operatingMode,'normal');assert.equal(params.recordingProfile,'standard');assert.equal(params.timingDiagnostics,'false');
  const hook=template.components.root.messageHandlers.find(h=>h.message==='after:prepare').code;
+ assert.ok(hook.includes("elgExecution: calibration.elgExecution ?? 'main'"));assert.ok(hook.includes("elgPreprocessing: calibration.elgPreprocessing ?? 'paired'"));
  assert.ok(hook.includes("frameAcquisition: calibration.frameAcquisition ?? 'stream-worker'"));
  assert.ok(hook.includes("samplingStrategy: calibration.samplingStrategy ?? 'elg-result'"));assert.ok(hook.includes('frameBufferCapacity: calibration.frameBufferCapacity ?? 1'));
 }

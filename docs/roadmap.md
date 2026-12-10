@@ -1,6 +1,6 @@
 # OpenEyeTrack development roadmap — 10 December 2026
 
-Current stable main: 6a196bbf. Experimental dev baseline: c92965b4, preserved at milestone/dedicated-elg-worker. Independent stream acquisition ~57 Hz on the tested 60 Hz camera; effective gaze 33–35 Hz with main ELG, 28.57 Hz with worker ELG. Result-driven recording 100% in recent runs. Worker pixel readback 9.16 ms vs main 4.51 ms; ONNX ~24 ms. Single-device observations, not causal proof. Default dev templates: stream-worker, capacity 1, drop-oldest, elg-result, main ELG, normal/standard, timing diagnostics off, optional camera quality gate off.
+Current stable main: 6a196bbf. Experimental dev baseline: c92965b4, preserved at milestone/dedicated-elg-worker. Independent stream acquisition ~57 Hz on the tested 60 Hz camera; effective gaze 33–35 Hz with main ELG, 28.57 Hz with worker ELG. Result-driven recording 100% in recent runs. Worker pixel readback 9.16 ms vs main 4.51 ms; ONNX ~24 ms. Single-device observations, not causal proof. Default dev templates: stream-worker, capacity 1, drop-oldest, elg-result, paired preprocessing, main ELG, normal/standard, timing diagnostics off, optional camera quality gate off.
 
 ## Six development routes
 
@@ -14,7 +14,8 @@ Current stable main: 6a196bbf. Experimental dev baseline: c92965b4, preserved at
 ## Immediate order
 
 - [x] Standalone pixel-preprocessing benchmark with identical frozen source and eye geometry. Synthetic and NV12 webcam benchmark: paired HTMLCanvas 5.113→3.025 ms and 4.859→2.781 ms, exact tensor equivalence on both frames.
-- [ ] Verify implemented paired readback in real inference and accuracy; benchmark RGBA ROI and native YUV full/ROI luminance methods. Hybrid main crop + worker inference next if useful.
+- [x] Paired readback verified in one real recording: 41.10 Hz overall, 49.10 Hz first 90 s, 57.16 Hz acquisition, 2.75 ms readback, 31.02 ms publication latency, 100% completed results recorded. Spatial accuracy remains variable; sustained CPU performance needs investigation. Milestone paired-readback-41hz (ef892f2). All five dev templates now select paired/main.
+- [ ] Run extended RGBA ROI and native YUV full/ROI luminance benchmark (pixel-2) on real NV12 webcam. Hybrid main crop + worker inference next if useful.
 - [ ] Controlled CPU/GPU comparisons.
 - [ ] Preserve a validated high-performance milestone.
 - [ ] Begin concurrent EyeLink infrastructure and scientific validation.
