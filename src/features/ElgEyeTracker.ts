@@ -38,7 +38,7 @@ export class ElgEyeTracker{
   timings[order[0]].pixelReadMs=read;
   for(const i of order){
    const t=timings[i],offset=i*EYE_PIXELS,stride=2*W,startX=i*W;
-   
+   const hs=diagnostics?performance.now():0;this.hist.fill(0);for(let i=0;i<EYE_PIXELS;i++){const k=(Math.floor(i/W)*stride+i%W+startX)*4,g=Math.round(.299*rgba[k]+.587*rgba[k+1]+.114*rgba[k+2]);this.gray[i]=g;this.hist[g]++;}const grayHistogramMs=diagnostics?performance.now()-hs:0,cs=diagnostics?performance.now():0;let total=0,cdfMin=0;for(let i=0;i<256;i++){total+=this.hist[i];this.cdf[i]=total;if(!cdfMin&&this.hist[i])cdfMin=total;}const cdfMs=diagnostics?performance.now()-cs:0,es=diagnostics?performance.now():0,den=Math.max(1,total-cdfMin);for(let i=0;i<EYE_PIXELS;i++){const eq=Math.round((this.cdf[this.gray[i]]-cdfMin)*255/den);out[offset+i]=eq/127.5-1;}const equalizeNormalizeMs=diagnostics?performance.now()-es:0;
    t.grayHistogramMs=grayHistogramMs;t.cdfMs=cdfMs;t.equalizeNormalizeMs=equalizeNormalizeMs;t.totalMs=t.geometryMs+t.canvasDrawMs+t.pixelReadMs+grayHistogramMs+cdfMs+equalizeNormalizeMs;
   }
   return diagnostics?[timings[0],timings[1]]:[true,true];
