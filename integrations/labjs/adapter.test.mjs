@@ -881,3 +881,42 @@ const blocked=new OpenEyeTrackLabAdapter({cameraQualityGate:true});assert.throws
 const gateParams=loadTemplate('provo-large-print-reading').components['5'].parameters;
 assert.deepEqual(gateParams.slice(-3).map(x=>[x.name,x.value,x.type]),[['cameraQualityGate','false','boolean'],['cameraMinFps','25','number'],['cameraCheckDurationMs','5000','number']]);
 console.log('Optional pre-calibration camera delivery gate: settings, 30/20 Hz, duplicates, gaps, hidden tab, unsupported browser, abort and recording block checks passed.');
+
+// Dedicated gate replaces preparation content, restores it on both success and failure,
+// and does nothing when disabled. Minimal DOM mock models moving the existing status node.
+{
+ const oldDocument=globalThis.document;
+ const element=(tag,text='')=>({tag,textContent:text,style:{cssText:''},hidden:false,children:[],parent:null,scrollTop:99,focus(){this.focused=true;},append(...nodes){for(const n of nodes){n.remove();n.parent=this;this.children.push(n);}},remove(){if(this.parent){this.parent.children=this.parent.children.filter(n=>n!==this);this.parent=null;}}});
+ globalThis.document={createElement:tag=>element(tag)};
+ try{
+  const check=new OpenEyeTrackLabAdapter({cameraQualityGate:true,cameraCheckDurationMs:2000});
+  check.runtime={};check.camera={frameRate:30};check.video=simulatedCamera(30);
+  const panel=element('div'),status=element('p'),guide=element('div'),start=element('button'),end=element('button');
+  panel.append(guide,start,end,status);
+  const promise=check.runCameraQualityGate(panel,status,[guide,start,end]);
+  assert.ok([guide,start,end].every(el=>el.hidden));
+  assert.equal(panel.scrollTop,0);
+  assert.equal(status.parent.children[0].textContent,'Camera frame-rate check');
+  await promise;
+  assert.ok(check.cameraGateAccepted);
+  assert.ok([guide,start,end].every(el=>!el.hidden));
+  assert.equal(status.parent,panel);
+  check.cameraGateAccepted=false;check.video=simulatedCamera(20);
+  const failure=check.runCameraQualityGate(panel,status,[guide,start,end]);
+  // Wait until the simulated measurement finishes and its retry/end buttons are mounted.
+  for(let i=0;i<200&&!status.parent.children.at(-1).children.length;i++)await Promise.resolve();
+  assert.ok([guide,start,end].every(el=>el.hidden));
+  const controls=status.parent.children.at(-1);
+  assert.equal(controls.children[0].textContent,'Check again');
+  assert.equal(controls.children[1].textContent,'End session');
+  assert.equal(status.textContent,'20.0 frames/s');
+  controls.children[1].onclick();
+  await assert.rejects(failure,/Participant ended/);
+  assert.ok([guide,start,end].every(el=>!el.hidden));
+  assert.equal(status.parent,panel);
+  const disabled=new OpenEyeTrackLabAdapter();
+  await disabled.runCameraQualityGate(panel,status,[guide,start,end]);
+  assert.ok([guide,start,end].every(el=>!el.hidden));
+ }finally{globalThis.document=oldDocument;}
+}
+console.log('Dedicated camera gate screen, preparation restoration and disabled path passed.');

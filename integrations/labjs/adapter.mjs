@@ -560,18 +560,32 @@ export class OpenEyeTrackLabAdapter {
     this.runtime = new sdk.OpenEyeTrackRuntime({video,assetBaseUrl:base.href,assets,blinkDetection:this.options.blinkDetection,samplingStrategy:this.options.samplingStrategy??'camera',frameAcquisition:this.options.frameAcquisition??'camera',frameBufferCapacity:this.options.frameBufferCapacity??3,frameBufferOverflow:this.options.frameBufferOverflow??'drop-oldest',mode:this.options.operatingMode,recordingProfile:this.options.recordingProfile==='diagnostic'?'extended':this.options.recordingProfile==='extended'?'research':'standard',retainCalibrationFaceReference:this.headConfig.enabled,onFrame:this.headConfig.enabled?frame=>this.observeHead(frame):undefined});
     window.addEventListener('pagehide',this.pagehide);
   }
-  async runCameraQualityGate(panel,status) {
+  async runCameraQualityGate(panel,status,preparationNodes=[]) {
     if(!this.cameraGate.enabled)return;
     if(this.cameraGateAccepted&&this.cameraGateRuntime===this.runtime)return;
     this.cameraGateAccepted=false;this.cameraGateRuntime=null;
     const controller=new AbortController();this.cameraGateAbort=controller;
     const signal=controller.signal;
+    // Replace the preparation view temporarily, retaining the same DOM nodes and handlers for calibration retries.
+    const previousHidden=preparationNodes.map(el=>el.hidden);
+    for(const el of preparationNodes)el.hidden=true;
+    const oldStatusStyle=status.style.cssText;
+    const oldPanelStyle=panel.style.cssText;
+    panel.style.cssText+='width:min(620px,100%);padding:28px 24px;';
+    status.style.cssText='margin:16px 0;font:700 22px/1.4 system-ui;overflow-wrap:anywhere;';
     const area=node('div');
-    area.style.cssText='margin:12px auto;padding:14px;border:1px solid #cbd5e1;border-radius:10px;max-width:620px;background:#f8fafc;text-align:center;';
-    const heading=node('h3','Camera frame-rate check');
+    area.style.cssText='padding:8px 0;text-align:center;';
+    const heading=node('h2','Camera frame-rate check');
+    heading.style.cssText='margin:0 0 16px;font:700 28px/1.2 system-ui;';
+    heading.tabIndex=-1;
     const detail=node('p','Keep this tab visible. Use even lighting on your face and avoid bright lights behind you.');
     const controls=node('div');
-    area.append(heading,detail,controls);panel.append(area);
+    const required=node('p','Required camera frequency: '+this.cameraGate.minFps+' frames/s');
+    required.style.cssText='margin:0;color:#475569;font:15px/1.4 system-ui;';
+    detail.style.cssText='margin:16px 0;font:16px/1.55 system-ui;';
+    area.append(heading,required,status,detail,controls);panel.append(area);
+    panel.scrollTop=0;
+    heading.focus({preventScroll:true});
     const choice=()=>new Promise((resolve,reject)=>{
       const retry=node('button','Check again'),end=node('button','End session');
       retry.style.cssText='padding:10px 16px;background:#166534;color:white;border:0;border-radius:8px;cursor:pointer;margin:4px;';
@@ -582,10 +596,12 @@ export class OpenEyeTrackLabAdapter {
       end.onclick=()=>{clean();resolve(false);};
       signal.addEventListener('abort',cancel,{once:true});
       controls.append(retry,end);
+      retry.focus({preventScroll:true});
       if(signal.aborted)cancel();
     });
     try {
       while(!signal.aborted){
+        status.style.color='#172033';
         status.textContent='Checking camera frame rate…';
         detail.textContent='Keep this tab visible while the camera is checked for '+(this.cameraGate.durationMs/1000)+' seconds. Keep your face evenly lit.';
         const measurement=await measureCameraDelivery(this.video,{durationMs:this.cameraGate.durationMs,signal});
@@ -597,7 +613,8 @@ export class OpenEyeTrackLabAdapter {
           return;
         }
         const rate=Number.isFinite(measurement.fps)?measurement.fps.toFixed(1)+' frames/s':'No reliable frame-rate measurement';
-        status.textContent=rate+' · required: '+this.cameraGate.minFps+' frames/s.';
+        status.style.color='#9a3412';
+        status.textContent=rate;
         detail.textContent=measurement.reason==='tab_not_visible'?'Keep the experiment tab in the foreground and check again.':measurement.reason==='video_frame_callbacks_unavailable'?'This browser cannot measure camera delivery. Use a supported desktop browser or end the session.':'Improve front-facing lighting (for example, switch on a desk lamp), avoid backlighting, and close other camera applications or experiment tabs. A low frame rate can also reflect camera or computer limitations. Then check again.';
         if(!await choice()){
           const error=new Error('Participant ended camera quality check');error.cameraGateEnded=true;throw error;
@@ -605,7 +622,11 @@ export class OpenEyeTrackLabAdapter {
       }
       throw new Error('Camera check cancelled');
     }finally{
-      area.remove();
+      // Restore preparation and status for any calibration retry or terminal error.
+      panel.append(status);area.remove();
+      panel.style.cssText=oldPanelStyle;status.style.cssText=oldStatusStyle;
+      preparationNodes.forEach((el,i)=>{el.hidden=previousHidden[i];});
+      panel.scrollTop=0;
       if(this.cameraGateAbort===controller)this.cameraGateAbort=null;
     }
   }
@@ -660,7 +681,7 @@ export class OpenEyeTrackLabAdapter {
           status.textContent = 'Loading eye tracker…';
           await this.initialize();
           this.camera = await this.runtime.setConnectionState(true,{frameRate:60});
-          await this.runCameraQualityGate(panel,status);
+          await this.runCameraQualityGate(panel,status,[title,text,privacy,guide,button,abort]);
           overlay.remove();
           config = this.sdk.defaultCalibrationConfig();
           Object.assign(config,{points,repetitions});
