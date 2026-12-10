@@ -255,6 +255,11 @@
           "type": "string"
         },
         {
+          "name": "elgPreprocessing",
+          "value": "paired",
+          "type": "string"
+        },
+        {
           "name": "cameraQualityGate",
           "value": "false",
           "type": "boolean"
@@ -268,11 +273,6 @@
           "name": "cameraCheckDurationMs",
           "value": "5000",
           "type": "number"
-        },
-        {
-          "name": "elgPreprocessing",
-          "value": "paired",
-          "type": "string"
         }
       ],
       "responses": [],
