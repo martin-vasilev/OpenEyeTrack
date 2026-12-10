@@ -22,3 +22,7 @@ Current stable main: 6a196bbf. Experimental dev baseline: c92965b4, preserved at
 - [ ] Gorilla integration and online pilots in parallel.
 
 Do not sacrifice spatial accuracy or recording integrity for sampling rate. Aspirational: ~55–60 Hz gaze on capable devices, reliable ~30 Hz on ordinary laptops, publication latency <25 ms, landmark age <35 ms, accuracy <1 degree after validation. Actual camera delivery, timing and performance depend on hardware/environment. Stable main untouched until validated.
+
+### Native ROI follow-up
+
+Extended NV12 frozen-frame benchmark motivates prediction equivalence before adopting native luminance. Next: actual ELG WASM model, same frame/geometry and session, compare raw iris centre, eight heatmap channel positions and confidence against dual and paired HTMLCanvas controls, RGBA affine full/ROI, native YUV full/ROI. Test multiple independent frames and gaze positions; no tracker default changes. Then hybrid pipeline and optional native worker if justified.

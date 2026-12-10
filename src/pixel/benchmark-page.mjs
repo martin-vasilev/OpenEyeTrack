@@ -18,7 +18,7 @@ function redraw(){
 function controls(){
  const running=!!active;
  for(const id of ['synthetic','permission','camera','open','iterations','warmup','contexts'])$(id).disabled=running;
- $('capture').disabled=running||!stream;$('reset').disabled=running||!frame;$('start').disabled=running||!frame||corners.length!==4;$('stop').disabled=!running;$('save').disabled=running||!lastResult;
+ $('capture').disabled=running||!stream;$('reset').disabled=running||!frame;$('start').disabled=running||!frame||corners.length!==4;$('predict').disabled=running||!frame||corners.length!==4;$('predictionReps').disabled=running;$('stop').disabled=!running;$('save').disabled=running||!lastResult;
 }
 function useFrame(next,info,points=[]){disposeFrame();frame=next;source=info;corners=points;lastResult=null;$('results').replaceChildren();redraw();}
 function synthetic(){
@@ -73,6 +73,28 @@ function render(result){
   }
  }
 }
+function renderPrediction(result){
+ const rows=$('predictionResults');rows.replaceChildren();const fmt=v=>Number.isFinite(v)?v.toFixed(5):'—';
+ for(const m of result.methods){
+  const s=m.summary,tr=document.createElement('tr');
+  const vals=[m.label+(m.error?' ('+m.error+')':''),m.samples.length,fmt(s.tensorMAE?.mean),fmt(s.heatmapMAE?.mean),fmt(s.leftCropPx?.mean),fmt(s.rightCropPx?.mean),fmt(s.leftSourcePx?.mean),fmt(s.rightSourcePx?.mean),fmt(s.maxIrisPointCropPx?.max),fmt(s.leftConfidenceDelta?.mean),fmt(s.rightConfidenceDelta?.mean)];
+  for(const v of vals){const td=document.createElement('td');td.textContent=v;tr.append(td);}rows.append(tr);
+ }
+}
+$('predict').onclick=async()=>{
+ if(active||!frame||corners.length!==4)return;
+ const run=active={cancelled:false,worker:null,rejectWorker:null};lastResult=null;controls();$('predictionResults').replaceChildren();$('results').replaceChildren();
+ const hidden=()=>{if(document.hidden)run.cancelled=true;};document.addEventListener('visibilitychange',hidden);
+ try{
+  if(document.hidden)throw Error('Keep benchmark tab visible');
+  const {runPredictionSuite}=await import('./prediction-benchmark.mjs');
+  const prediction=await runPredictionSuite({frame,corners:[corners.slice(0,2),corners.slice(2,4)],makeCanvas:canvas,iterations:+$('predictionReps').value,shouldStop:()=>run.cancelled,progress:status});
+  if(run.cancelled)throw Error('Benchmark cancelled or tab hidden');
+  lastResult={schemaVersion:1,benchmarkVersion:'elg-prediction-1',source:{...source,width:frame.displayWidth,height:frame.displayHeight,format:frame.format},environment:{userAgent:navigator.userAgent,crossOriginIsolated:globalThis.crossOriginIsolated,hardwareConcurrency:navigator.hardwareConcurrency},prediction};
+  renderPrediction(prediction);status('Prediction comparison complete. Export JSON, then repeat with a new frozen frame and gaze position.');
+ }catch(e){status(String(e));}
+ finally{document.removeEventListener('visibilitychange',hidden);active=null;controls();}
+};
 $('start').onclick=async()=>{
  if(active||!frame||corners.length!==4)return;
  const run=active={cancelled:false,worker:null,rejectWorker:null};lastResult=null;controls();$('results').replaceChildren();
@@ -96,6 +118,6 @@ $('start').onclick=async()=>{
  finally{document.removeEventListener('visibilitychange',hidden);run.worker?.terminate();active=null;controls();}
 };
 $('stop').onclick=()=>{if(active){active.cancelled=true;active.rejectWorker?.();status('Cancelling…');}};
-$('save').onclick=()=>{if(!lastResult)return;const url=URL.createObjectURL(new Blob([JSON.stringify(lastResult,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='oet-pixel-benchmark-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('save').onclick=()=>{if(!lastResult)return;const url=URL.createObjectURL(new Blob([JSON.stringify(lastResult,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=(lastResult.benchmarkVersion==='elg-prediction-1'?'oet-elg-prediction-':'oet-pixel-benchmark-')+new Date().toISOString().replace(/[:.]/g,'-')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 window.addEventListener('pagehide',()=>{active?.worker?.terminate();stopCamera();disposeFrame();});
 try{if(typeof VideoFrame==='undefined')throw Error('VideoFrame unavailable in this browser');synthetic();status('Synthetic source ready.');}catch(e){status(String(e));controls();}

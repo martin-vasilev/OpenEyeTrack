@@ -30,7 +30,9 @@ jobs:
         run: node scripts/acquisition-benchmark.test.mjs
 
       - name: Pixel preprocessing benchmark tests
-        run: node scripts/pixel-benchmark.test.mjs
+        run: |
+          node scripts/pixel-benchmark.test.mjs
+          node scripts/prediction-benchmark.test.mjs
 
       - name: SDK contract smoke test
         run: npm run test:sdk

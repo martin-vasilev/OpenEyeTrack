@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {eyeDifference,compareHeatmaps} from '../src/pixel/prediction-metrics.mjs';
+const a={x:.5,y:.5,confidence:.9,points:[{channel:8,x:.5,y:.5,confidence:.9}]};
+const b={x:.5+1/59,y:.5,confidence:.8,points:[{channel:8,x:.5+1/59,y:.5,confidence:.8}]};
+const g={cw:120,ch:72,angle:Math.PI/2};
+const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-9);
+const d=eyeDifference(a,b,g);near(d.distanceCropPx,1);near(d.dxSourcePx,0);near(d.dySourcePx,2);near(d.confidenceDelta,-.1);near(d.points[0].distanceCropPx,1);
+assert.equal(eyeDifference(a,a,g).distanceSourcePx,0);
+assert.equal(compareHeatmaps([0,1],[0,1]).exactFraction,1);near(compareHeatmaps([0,1],[0,0]).mae,.5);
+assert.throws(()=>compareHeatmaps([0],[NaN]),/Nonfinite/);
+console.log('ELG prediction difference metrics passed');

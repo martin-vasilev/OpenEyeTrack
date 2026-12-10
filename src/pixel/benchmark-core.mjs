@@ -76,7 +76,7 @@ function context(canvas,hint){const ctx=canvas.getContext('2d',hint?{willReadFre
 function drawEye(ctx,source,g,offset){
  ctx.save();ctx.beginPath();ctx.rect(offset,0,W,H);ctx.clip();ctx.clearRect(offset,0,W,H);ctx.translate(offset+W/2,H/2);ctx.scale(W/g.cw,H/g.ch);ctx.rotate(-g.angle);ctx.translate(-g.cx,-g.cy);ctx.drawImage(source,0,0);ctx.restore();
 }
-function makeMethod(method,makeCanvas,width,height){
+export function makeMethod(method,makeCanvas,width,height){
  const paired=method.includes('paired'),direct=method.startsWith('direct'),cpu=method.endsWith('-cpu'),copy=method.startsWith('copyto'),affine=method.endsWith('-affine'),roi=method.includes('-roi-'),native=method.includes('-native-');
  const full=!direct&&!affine?makeCanvas(width,height):null,fullCtx=full?context(full,cpu||copy):null;
  const eye=affine?null:makeCanvas(paired?2*W:W,H),eyeCtx=eye?context(eye,true):null;
