@@ -923,12 +923,12 @@ console.log('Dedicated camera gate screen, preparation restoration and disabled 
 
 for(const template of [study,pro,reading,scene,fullPilot]){
  const params=Object.fromEntries(template.components['5'].parameters.map(p=>[p.name,p.value]));
- assert.equal(params.frameAcquisition,'buffered');assert.equal(params.samplingStrategy,'elg-result');assert.equal(params.frameBufferCapacity,'3');assert.equal(params.frameBufferOverflow,'drop-oldest');assert.notEqual(params.cameraQualityGate,'true');
+ assert.equal(params.frameAcquisition,'stream-worker');assert.equal(params.samplingStrategy,'elg-result');assert.equal(params.frameBufferCapacity,'1');assert.equal(params.frameBufferOverflow,'drop-oldest');assert.notEqual(params.cameraQualityGate,'true');assert.equal(params.operatingMode,'normal');assert.equal(params.recordingProfile,'standard');assert.equal(params.timingDiagnostics,'false');
  const hook=template.components.root.messageHandlers.find(h=>h.message==='after:prepare').code;
- assert.ok(hook.includes("frameAcquisition: calibration.frameAcquisition ?? 'buffered'"));
- assert.ok(hook.includes("samplingStrategy: calibration.samplingStrategy ?? 'elg-result'"));
+ assert.ok(hook.includes("frameAcquisition: calibration.frameAcquisition ?? 'stream-worker'"));
+ assert.ok(hook.includes("samplingStrategy: calibration.samplingStrategy ?? 'elg-result'"));assert.ok(hook.includes('frameBufferCapacity: calibration.frameBufferCapacity ?? 1'));
 }
-console.log('All five preview templates default to buffered result-driven recording, gate remains off.');
+console.log('All five preview templates default to stream-worker result-driven recording, gate remains off.');
 
 assert.doesNotThrow(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',frameBufferCapacity:1}));
 assert.throws(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker'}),/stream-worker requires/);

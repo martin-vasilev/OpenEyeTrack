@@ -463,7 +463,7 @@ export class OpenEyeTrackLabAdapter {
     if(this.options.samplingStrategy==='elg-result'&&!['buffered','stream-worker'].includes(this.options.frameAcquisition??'camera'))throw Error('elg-result requires buffered or stream-worker frameAcquisition');
     if(!['camera','buffered','stream-worker'].includes(this.options.frameAcquisition??'camera'))throw Error('Invalid frameAcquisition');
     if(this.options.frameAcquisition==='stream-worker'&&(this.options.samplingStrategy!=='elg-result'||(this.options.frameBufferOverflow??'drop-oldest')!=='drop-oldest'))throw Error('stream-worker requires elg-result and drop-oldest');
-    if(!Number.isInteger(this.options.frameBufferCapacity??3)||(this.options.frameBufferCapacity??3)<1||(this.options.frameBufferCapacity??3)>10)throw Error('frameBufferCapacity must be 1–10');
+    if(!Number.isInteger(this.options.frameBufferCapacity??(this.options.frameAcquisition==='stream-worker'?1:3))||(this.options.frameBufferCapacity??(this.options.frameAcquisition==='stream-worker'?1:3))<1||(this.options.frameBufferCapacity??(this.options.frameAcquisition==='stream-worker'?1:3))>10)throw Error('frameBufferCapacity must be 1–10');
     if(!['drop-oldest','drop-newest'].includes(this.options.frameBufferOverflow??'drop-oldest'))throw Error('Invalid frameBufferOverflow');
     this.options.operatingMode=options.operatingMode??(this.options.recordingProfile==='diagnostic'?'dev':'normal');
     if(!['normal','dev'].includes(this.options.operatingMode))throw Error('Invalid operatingMode');
@@ -558,7 +558,7 @@ export class OpenEyeTrackLabAdapter {
     video.autoplay = true; video.muted = true; video.playsInline = true;
     video.style.cssText = 'position:fixed;left:-10000px;top:0;width:240px;height:180px;pointer-events:none;';
     document.body.append(video);
-    this.runtime = new sdk.OpenEyeTrackRuntime({video,assetBaseUrl:base.href,assets,blinkDetection:this.options.blinkDetection,samplingStrategy:this.options.samplingStrategy??'camera',frameAcquisition:this.options.frameAcquisition??'camera',frameBufferCapacity:this.options.frameBufferCapacity??3,frameBufferOverflow:this.options.frameBufferOverflow??'drop-oldest',mode:this.options.operatingMode,recordingProfile:this.options.recordingProfile==='diagnostic'?'extended':this.options.recordingProfile==='extended'?'research':'standard',retainCalibrationFaceReference:this.headConfig.enabled,onFrame:this.headConfig.enabled?frame=>this.observeHead(frame):undefined});
+    this.runtime = new sdk.OpenEyeTrackRuntime({video,assetBaseUrl:base.href,assets,blinkDetection:this.options.blinkDetection,samplingStrategy:this.options.samplingStrategy??'camera',frameAcquisition:this.options.frameAcquisition??'camera',frameBufferCapacity:this.options.frameBufferCapacity??(this.options.frameAcquisition==='stream-worker'?1:3),frameBufferOverflow:this.options.frameBufferOverflow??'drop-oldest',mode:this.options.operatingMode,recordingProfile:this.options.recordingProfile==='diagnostic'?'extended':this.options.recordingProfile==='extended'?'research':'standard',retainCalibrationFaceReference:this.headConfig.enabled,onFrame:this.headConfig.enabled?frame=>this.observeHead(frame):undefined});
     window.addEventListener('pagehide',this.pagehide);
   }
   async runCameraQualityGate(panel,status,preparationNodes=[]) {

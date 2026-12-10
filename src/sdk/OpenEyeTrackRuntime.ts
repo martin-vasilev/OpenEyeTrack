@@ -289,9 +289,11 @@ export class OpenEyeTrackRuntime {
     const generation=this.bufferGeneration,s=this.bufferStats;
     this.bufferBusy=true;s.started++;
     const wait=performance.now()-job.acquired;s.queueWaitSumMs+=wait;s.queueWaitMaxMs=Math.max(s.queueWaitMaxMs,wait);
+    let sourceReleased=false;
+    const releaseSource=()=>{if(!sourceReleased&&!(job.canvas instanceof HTMLCanvasElement)){sourceReleased=true;job.canvas.close();}};
     const run=async()=>{
       try{
-        const value=await this.elgTracker.estimate(job.canvas,job.face,true,job.acquired);
+        const value=await this.elgTracker.estimate(job.canvas,job.face,true,job.acquired,releaseSource);
         if(value){
           s.completed++;
           if(this.bufferResults.length<50000)this.bufferResults.push({frameId:job.id,mediaTimestampMs:job.mediaMs,acquisitionTimestampMs:performance.timeOrigin+job.acquired,processedTimestampMs:performance.timeOrigin+value.processedTimestampMs,elgSequenceId:value.sequenceId,queueWaitMs:wait});
@@ -313,8 +315,9 @@ export class OpenEyeTrackRuntime {
         }else s.rejected++;
       }catch(error){s.failed++;console.warn("[OpenEyeTrack] buffered ELG failed",error);}
       finally{
-        if(this.bufferEnabled)this.releaseBufferCanvas(job.canvas);
-        else if(job.canvas instanceof HTMLCanvasElement){job.canvas.width=0;job.canvas.height=0;}else job.canvas.close();
+        if(job.canvas instanceof HTMLCanvasElement){
+          if(this.bufferEnabled)this.releaseBufferCanvas(job.canvas);else{job.canvas.width=0;job.canvas.height=0;}
+        }else releaseSource();
         this.bufferBusy=false;this.bufferPending=null;
         if(this.options.frameAcquisition==="stream-worker"){if(this.streamWorker&&this.bufferEnabled&&!this.bufferFinishing&&generation===this.bufferGeneration)this.streamWorker.postMessage({type:"pull"});}
         else this.scheduleBufferConsumer();
@@ -354,7 +357,7 @@ export class OpenEyeTrackRuntime {
     if(options.frameAcquisition==='stream-worker'&&(options.samplingStrategy!=='elg-result'||(options.frameBufferOverflow??'drop-oldest')!=='drop-oldest'))throw Error('stream-worker requires elg-result and drop-oldest');
     if(options.frameAcquisition!==undefined&&options.frameAcquisition!=="camera"&&options.frameAcquisition!=="buffered"&&options.frameAcquisition!=="stream-worker")throw Error("Invalid frame acquisition strategy");
     if(options.frameAcquisition==="buffered"&&typeof options.video.requestVideoFrameCallback!=="function")throw Error("Buffered acquisition requires requestVideoFrameCallback");
-    this.frameQueue=new BoundedFrameQueue(options.frameBufferCapacity??3,options.frameBufferOverflow??"drop-oldest",job=>this.releaseBufferCanvas(job.canvas));
+    this.frameQueue=new BoundedFrameQueue(options.frameBufferCapacity??(options.frameAcquisition==="stream-worker"?1:3),options.frameBufferOverflow??"drop-oldest",job=>this.releaseBufferCanvas(job.canvas));
     this.mode = options.mode ?? (options.recordDiagnostics ? "dev" : "normal");
     this.recordingProfile = options.recordingProfile ?? (this.mode === "dev" ? "extended" : "standard");
     if(this.mode==="normal"&&this.recordingProfile==="extended")throw new Error("Extended recording requires development mode.");
