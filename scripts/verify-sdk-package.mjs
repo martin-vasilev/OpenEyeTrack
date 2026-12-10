@@ -25,6 +25,7 @@ const requiredFiles = [
   "sdk-manifest.json",
   "workers/face-landmarker.worker.js",
   "workers/stream-acquisition.worker.mjs",
+  "workers/elg-inference.worker.js",
   "workers/LatestFrameBuffer.mjs",
   "models/gazeml_elg_i60x36_n32.onnx",
   "models/mobileone_s0_gaze.onnx",

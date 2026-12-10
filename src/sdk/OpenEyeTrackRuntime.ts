@@ -1,3 +1,4 @@
+import { ElgWorkerClient } from "../features/ElgWorkerClient";
 import { BoundedFrameQueue, newBufferedFrameStats } from "../features/BufferedFrames";
 import { RECORDING_SCHEMA_VERSION, type OpenEyeTrackMode, type OpenEyeTrackRecordingProfile, type OpenEyeTrackRecordingOptions } from "../core/RecordingMode";
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
@@ -74,6 +75,8 @@ export interface OpenEyeTrackRuntimeOptions extends OpenEyeTrackRecordingOptions
   video: HTMLVideoElement;
   /** Experimental recording-only buffered acquisition; camera is the legacy default. */
   frameAcquisition?: "camera" | "buffered" | "stream-worker";
+  /** Experimental recording-only ELG worker; requires stream-worker acquisition. */
+  elgExecution?: "main" | "worker";
   samplingStrategy?: "camera" | "elg-result";
   frameBufferCapacity?: number;
   frameBufferOverflow?: "drop-oldest" | "drop-newest";
@@ -136,6 +139,7 @@ export class OpenEyeTrackRuntime {
   private readonly faceTracker: FaceFeatureTracker;
   private readonly appearanceTracker: AppearanceGazeTracker;
   private readonly elgTracker: ElgEyeTracker;
+  private readonly elgWorker:ElgWorkerClient|null;
   private readonly gazeFilter = new AdaptiveGazeFilter();
   private readonly blinkDetector: EarBlinkDetector | null;
   private lastBlinkResultId: number | null = null;
@@ -240,12 +244,12 @@ export class OpenEyeTrackRuntime {
       this.streamTimeout=window.setTimeout(()=>fail("Acquisition worker initialisation timed out"),10000);
     }catch(error){this.streamError=String(error);this.releaseStream();throw error;}
   }
-  getFrameBufferDiagnostics(){return {strategy:this.options.frameAcquisition??"camera",capacity:this.frameQueue.capacity,overflow:this.frameQueue.overflow,...this.bufferStats,samplingStrategy:this.options.samplingStrategy??"camera",resultRecorded:this.resultRecorded,resultRecordFailed:this.resultRecordFailed,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),resultsTruncated:this.bufferResultsTruncated,stream:this.options.frameAcquisition==="stream-worker"?{route:this.streamRoute,error:this.streamError,worker:this.streamSummary,contextDrops:this.streamContextDrops,contextTiming:"main-thread receipt",landmarkAgeReference:"main-thread receipt",transferCount:this.streamTransfers,transferSumMs:this.streamTransferSumMs,transferMaxMs:this.streamTransferMaxMs,sourceClock:"VideoFrame.timestamp (microseconds); mediaTimestampMs is source-relative clock, not video.currentTime",acquisitionClock:"worker read epoch, not exposure"}:null};}
+  getFrameBufferDiagnostics(){return {strategy:this.options.frameAcquisition??"camera",capacity:this.frameQueue.capacity,overflow:this.frameQueue.overflow,...this.bufferStats,samplingStrategy:this.options.samplingStrategy??"camera",resultRecorded:this.resultRecorded,resultRecordFailed:this.resultRecordFailed,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),resultsTruncated:this.bufferResultsTruncated,elgExecution:this.options.elgExecution??"main",elgWorker:this.elgWorker?{...this.elgWorker.stats}:null,stream:this.options.frameAcquisition==="stream-worker"?{route:this.streamRoute,error:this.streamError,worker:this.streamSummary,contextDrops:this.streamContextDrops,contextTiming:"main-thread receipt",landmarkAgeReference:"main-thread receipt",transferCount:this.streamTransfers,transferSumMs:this.streamTransferSumMs,transferMaxMs:this.streamTransferMaxMs,sourceClock:"VideoFrame.timestamp (microseconds); mediaTimestampMs is source-relative clock, not video.currentTime",acquisitionClock:"worker read epoch, not exposure"}:null};}
   getBufferedFrameResults(){return this.bufferResults.map(r=>({...r}));}
   private startFrameBuffer(){
     if((this.options.frameAcquisition!=="buffered"&&this.options.frameAcquisition!=="stream-worker")||this.config.featureModel!=="elg")return;
     if(this.bufferBusy)throw Error("Wait for prior buffered inference to drain before recording again");
-    this.bufferStats=newBufferedFrameStats();this.bufferResults=[];this.resultRecorded=0;this.resultRecordFailed=0;this.resultFilter.reset();this.bufferFinishing=false;this.bufferResultsTruncated=false;
+    this.elgWorker?.resetStats();this.bufferStats=newBufferedFrameStats();this.bufferResults=[];this.resultRecorded=0;this.resultRecordFailed=0;this.resultFilter.reset();this.bufferFinishing=false;this.bufferResultsTruncated=false;
     this.bufferLastMedia=-Infinity;this.bufferLastPresented=null;this.bufferEnabled=true;
     const generation=++this.bufferGeneration;
     if(this.options.frameAcquisition==="stream-worker"){
@@ -293,7 +297,9 @@ export class OpenEyeTrackRuntime {
     const releaseSource=()=>{if(!sourceReleased&&!(job.canvas instanceof HTMLCanvasElement)){sourceReleased=true;job.canvas.close();}};
     const run=async()=>{
       try{
-        const value=await this.elgTracker.estimate(job.canvas,job.face,true,job.acquired,releaseSource);
+        const value=this.elgWorker&&!(job.canvas instanceof HTMLCanvasElement)
+          ? await (()=>{sourceReleased=true;return this.elgWorker!.estimate(job.canvas as VideoFrame,job.face,job.acquired,this.mode==="dev");})()
+          : await this.elgTracker.estimate(job.canvas,job.face,true,job.acquired,releaseSource);
         if(value){
           s.completed++;
           if(this.bufferResults.length<50000)this.bufferResults.push({frameId:job.id,mediaTimestampMs:job.mediaMs,acquisitionTimestampMs:performance.timeOrigin+job.acquired,processedTimestampMs:performance.timeOrigin+value.processedTimestampMs,elgSequenceId:value.sequenceId,queueWaitMs:wait});
@@ -357,6 +363,8 @@ export class OpenEyeTrackRuntime {
     if(options.frameAcquisition==='stream-worker'&&(options.samplingStrategy!=='elg-result'||(options.frameBufferOverflow??'drop-oldest')!=='drop-oldest'))throw Error('stream-worker requires elg-result and drop-oldest');
     if(options.frameAcquisition!==undefined&&options.frameAcquisition!=="camera"&&options.frameAcquisition!=="buffered"&&options.frameAcquisition!=="stream-worker")throw Error("Invalid frame acquisition strategy");
     if(options.frameAcquisition==="buffered"&&typeof options.video.requestVideoFrameCallback!=="function")throw Error("Buffered acquisition requires requestVideoFrameCallback");
+    if(options.elgExecution!==undefined&&!["main","worker"].includes(options.elgExecution))throw Error("Invalid elgExecution");
+    if(options.elgExecution==="worker"&&(options.frameAcquisition!=="stream-worker"||options.samplingStrategy!=="elg-result"))throw Error("ELG worker requires stream-worker and elg-result");
     this.frameQueue=new BoundedFrameQueue(options.frameBufferCapacity??(options.frameAcquisition==="stream-worker"?1:3),options.frameBufferOverflow??"drop-oldest",job=>this.releaseBufferCanvas(job.canvas));
     this.mode = options.mode ?? (options.recordDiagnostics ? "dev" : "normal");
     this.recordingProfile = options.recordingProfile ?? (this.mode === "dev" ? "extended" : "standard");
@@ -384,6 +392,7 @@ export class OpenEyeTrackRuntime {
       modelUrl: this.assets.elgModelUrl,
       ortWasmBaseUrl: this.assets.ortWasmBaseUrl
     });
+    this.elgWorker=options.elgExecution==="worker"?new ElgWorkerClient(options.assetBaseUrl!==undefined||options.assets?.baseUrl!==undefined||options.assets?.elgWorkerUrl!==undefined?this.assets.elgWorkerUrl:null,this.assets.elgModelUrl,this.assets.ortWasmBaseUrl):null;
     this.config = cloneConfig(options.calibrationConfig ?? defaultCalibrationConfig());
     this.sessionData = options.sessionData ?? new SessionDataManager();
     this.core = new OpenEyeTrack(options.video, {mode:this.mode,recordingProfile:this.recordingProfile});
@@ -450,6 +459,7 @@ export class OpenEyeTrackRuntime {
     this.recording = false;
     this.core.setResultRecording(false);
     this.calibrationFaceReference = null;
+    this.elgWorker?.close();
     this.faceTracker.close();
     this.core.stop();
     this.gazeFilter.reset();this.resultFilter.reset();
@@ -786,6 +796,7 @@ export class OpenEyeTrackRuntime {
     this.elgTracker.reset();
     if (this.config.featureModel === "elg") {
       await this.elgTracker.initialize();
+      if(this.elgWorker)await this.elgWorker.initialize(this.mode==="dev");
       await this.waitForFace();
       if (!this.latestFace) throw new Error("No face landmarks are currently available.");
       this.latestElg = await this.elgTracker.estimate(this.options.video, this.latestFace, true);
@@ -922,7 +933,7 @@ export class OpenEyeTrackRuntime {
         elgAgeMs: this.mode === "dev" ? Math.max(0, performance.now() - e.acquisitionTimestampMs) : null,
         elgSequenceId: e.sequenceId, elgAcquisitionTimestampMs: e.acquisitionTimestampMs,
         elgProcessedTimestampMs: e.processedTimestampMs, elgLatencyMs: e.latencyMs,
-        elgQueueDepth: this.mode === "dev" ? this.elgTracker.queueDepth : null,
+        elgQueueDepth: this.mode === "dev" ? (this.bufferEnabled&&this.elgWorker?this.elgWorker.queueDepth:this.elgTracker.queueDepth) : null,
         elgLeftRelXRaw: e.leftRelXRaw, elgLeftRelYRaw: e.leftRelYRaw,
         elgRightRelXRaw: e.rightRelXRaw, elgRightRelYRaw: e.rightRelYRaw,
         elgBinocularReliability: e.binocularReliability

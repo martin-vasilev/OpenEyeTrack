@@ -90,7 +90,8 @@ const manifest = {
     onnxRuntime: "ort/",
     mediapipeWasm: "mediapipe/wasm/",
     faceLandmarkerWorker: "workers/face-landmarker.worker.js",
-    streamAcquisitionWorker: "workers/stream-acquisition.worker.mjs"
+    streamAcquisitionWorker: "workers/stream-acquisition.worker.mjs",
+    elgWorker: "workers/elg-inference.worker.js"
   },
   models: Object.fromEntries(modelAssets.map(asset => [asset.file, asset.url])),
   runtimeDependencies: {

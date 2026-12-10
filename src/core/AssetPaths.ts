@@ -20,6 +20,7 @@ export interface OpenEyeTrackAssetConfig {
   /** Optional override for the packaged MediaPipe face-landmarker worker. */
   faceLandmarkerWorkerUrl?: string;
   streamAcquisitionWorkerUrl?: string;
+  elgWorkerUrl?: string;
 }
 
 export interface ResolvedOpenEyeTrackAssets {
@@ -33,6 +34,7 @@ export interface ResolvedOpenEyeTrackAssets {
   faceLandmarkerModelUrl: string;
   faceLandmarkerWorkerUrl: string;
   streamAcquisitionWorkerUrl: string;
+  elgWorkerUrl: string;
 }
 
 export function resolveOpenEyeTrackAssets(
@@ -75,7 +77,8 @@ export function resolveOpenEyeTrackAssets(
       config.faceLandmarkerWorkerUrl ?? "workers/face-landmarker.worker.js",
       baseUrl
     ),
-    streamAcquisitionWorkerUrl: assetUrl(config.streamAcquisitionWorkerUrl ?? "workers/stream-acquisition.worker.mjs",baseUrl)
+    streamAcquisitionWorkerUrl: assetUrl(config.streamAcquisitionWorkerUrl ?? "workers/stream-acquisition.worker.mjs",baseUrl),
+    elgWorkerUrl: assetUrl(config.elgWorkerUrl ?? "workers/elg-inference.worker.js",baseUrl)
   };
 }
 

@@ -933,3 +933,7 @@ console.log('All five preview templates default to stream-worker result-driven r
 assert.doesNotThrow(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',frameBufferCapacity:1}));
 assert.throws(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker'}),/stream-worker requires/);
 assert.throws(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',frameBufferOverflow:'drop-newest'}),/stream-worker requires/);
+
+assert.doesNotThrow(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',elgExecution:'worker'}));
+assert.throws(()=>new OpenEyeTrackLabAdapter({elgExecution:'worker'}),/ELG worker requires/);
+assert.throws(()=>new OpenEyeTrackLabAdapter({elgExecution:'invalid'}),/elgExecution/);

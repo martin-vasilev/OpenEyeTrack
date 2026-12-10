@@ -205,3 +205,5 @@ const resultRows=resultCore.stopRecording();
 if(resultRows.length!==1||resultRows[0].trial!=="first"||resultRows[0].event!=="onset"||resultRows[0].frameId!==7||resultRows[0].landmarkAgeMs!==5)throw Error("Result source context lost");
 if(resultRows[0].timestamp!==performance.timeOrigin+10||resultRows[0].gazePublicationTimestampMs<resultRows[0].timestamp)throw Error("Result timestamp mismatch");
 console.log("Result-driven recording source context and duplicate suppression passed.");
+
+if(!portable.elgWorkerUrl.endsWith("/workers/elg-inference.worker.js"))throw Error("ELG worker asset resolution failed");
