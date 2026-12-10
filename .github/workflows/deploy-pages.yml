@@ -98,7 +98,9 @@ jobs:
       - name: Publish separate stable and preview SDK and integrations
         run: |
           bash main-src/scripts/publish-pages-sdk.sh main-src site stable
-          bash main-src/scripts/publish-pages-sdk.sh dev-src site/dev preview
+          bash dev-src/scripts/publish-pages-sdk.sh dev-src site/dev preview
+          echo "Preview revision: $(git -C dev-src rev-parse HEAD)"
+          test "$(git -C dev-src rev-parse HEAD)" = "$(python3 -c 'import json; print(json.load(open("site/dev/integrations/labjs/build.json"))["buildId"])')"
           du -sh site
 
       - name: Configure GitHub Pages
@@ -138,3 +140,17 @@ jobs:
         uses: actions/deploy-pages@v4
         with:
           artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Verify publicly served preview identity
+        run: |
+          expected=$(git -C dev-src rev-parse HEAD)
+          base=https://martin-vasilev.github.io/OpenEyeTrack/dev/integrations/labjs
+          for attempt in $(seq 1 12); do
+            if curl -fsSL -H 'Cache-Control: no-cache' "$base/build.json?verify=$expected-$attempt" -o /tmp/oet-build.json && EXPECTED="$expected" python3 -c 'import json,os; assert json.load(open("/tmp/oet-build.json"))["buildId"] == os.environ["EXPECTED"]' && curl -fsSL "$base/templates/provo-large-print-reading.study.json?build=$expected-$attempt" -o /tmp/oet-template.json && grep -Fq "builds/$expected/adapter.mjs" /tmp/oet-template.json && curl -fsSL "$base/builds/$expected/adapter.mjs" -o /tmp/oet-adapter.mjs && grep -Fq "$expected" /tmp/oet-adapter.mjs; then
+              echo "Verified live preview $expected"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Public preview does not match the deployed revision"
+          exit 1
