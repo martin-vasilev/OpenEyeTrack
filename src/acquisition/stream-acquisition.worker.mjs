@@ -1,5 +1,5 @@
 import {LatestFrameBuffer} from './LatestFrameBuffer.mjs';
-let reader=null,track=null,queue=null,running=false,want=false,mode='discard',stats=null,records=[],lastSource=null,finished=false,origin=0,seq=0;
+let reader=null,track=null,queue=null,running=false,want=false,mode='discard',stats=null,records=[],lastSource=null,finished=false,origin=0,seq=0,recordLimit=Infinity;
 const epoch=()=>performance.timeOrigin+performance.now();
 function dispatch(){
   if(!running||mode!=='pull'||!want||!queue.items.length)return;
@@ -18,7 +18,7 @@ async function stop(){
 }
 async function start(data){
   if(running||finished)return;
-  mode=data.consumer;queue=new LatestFrameBuffer(data.capacity);
+  mode=data.consumer;recordLimit=data.recordLimit??Infinity;queue=new LatestFrameBuffer(data.capacity);
   stats={read:0,transferred:0,discarded:0,transferFailed:0,cancelled:0,duplicateTimestamps:0,nonMonotonicTimestamps:0,firstReadEpochMs:null,lastReadEpochMs:null};
   try{
     let stream=data.stream;
@@ -33,7 +33,7 @@ async function start(data){
       if(lastSource!==null){if(sourceTimestampUs===lastSource)stats.duplicateTimestamps++;else if(sourceTimestampUs<lastSource)stats.nonMonotonicTimestamps++;}
       lastSource=sourceTimestampUs;
       const id=++seq;
-      records.push({id,sourceTimestampUs,readEpochMs});
+      if(records.length<recordLimit)records.push({id,sourceTimestampUs,readEpochMs});
       if(mode==='discard'){frame.close();stats.discarded++;}
       else {queue.push({frame,id,sourceTimestampUs,readEpochMs});dispatch();}
     }

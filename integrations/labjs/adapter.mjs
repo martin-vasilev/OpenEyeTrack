@@ -460,8 +460,9 @@ export class OpenEyeTrackLabAdapter {
     this.cameraGate=resolveCameraGateOptions(this.options);
     this.cameraGateAttempts=[];this.cameraGateAccepted=false;this.cameraGateRuntime=null;this.cameraGateAbort=null;
     if(!['camera','elg-result'].includes(this.options.samplingStrategy??'camera'))throw Error('Invalid samplingStrategy');
-    if(this.options.samplingStrategy==='elg-result'&&this.options.frameAcquisition!=='buffered')throw Error('elg-result requires buffered frameAcquisition');
-    if(!['camera','buffered'].includes(this.options.frameAcquisition??'camera'))throw Error('Invalid frameAcquisition');
+    if(this.options.samplingStrategy==='elg-result'&&!['buffered','stream-worker'].includes(this.options.frameAcquisition??'camera'))throw Error('elg-result requires buffered or stream-worker frameAcquisition');
+    if(!['camera','buffered','stream-worker'].includes(this.options.frameAcquisition??'camera'))throw Error('Invalid frameAcquisition');
+    if(this.options.frameAcquisition==='stream-worker'&&(this.options.samplingStrategy!=='elg-result'||(this.options.frameBufferOverflow??'drop-oldest')!=='drop-oldest'))throw Error('stream-worker requires elg-result and drop-oldest');
     if(!Number.isInteger(this.options.frameBufferCapacity??3)||(this.options.frameBufferCapacity??3)<1||(this.options.frameBufferCapacity??3)>10)throw Error('frameBufferCapacity must be 1–10');
     if(!['drop-oldest','drop-newest'].includes(this.options.frameBufferOverflow??'drop-oldest'))throw Error('Invalid frameBufferOverflow');
     this.options.operatingMode=options.operatingMode??(this.options.recordingProfile==='diagnostic'?'dev':'normal');

@@ -19,6 +19,7 @@ export interface OpenEyeTrackAssetConfig {
   faceLandmarkerModelUrl?: string;
   /** Optional override for the packaged MediaPipe face-landmarker worker. */
   faceLandmarkerWorkerUrl?: string;
+  streamAcquisitionWorkerUrl?: string;
 }
 
 export interface ResolvedOpenEyeTrackAssets {
@@ -31,6 +32,7 @@ export interface ResolvedOpenEyeTrackAssets {
   resnet34ModelUrl: string;
   faceLandmarkerModelUrl: string;
   faceLandmarkerWorkerUrl: string;
+  streamAcquisitionWorkerUrl: string;
 }
 
 export function resolveOpenEyeTrackAssets(
@@ -72,7 +74,8 @@ export function resolveOpenEyeTrackAssets(
     faceLandmarkerWorkerUrl: assetUrl(
       config.faceLandmarkerWorkerUrl ?? "workers/face-landmarker.worker.js",
       baseUrl
-    )
+    ),
+    streamAcquisitionWorkerUrl: assetUrl(config.streamAcquisitionWorkerUrl ?? "workers/stream-acquisition.worker.mjs",baseUrl)
   };
 }
 

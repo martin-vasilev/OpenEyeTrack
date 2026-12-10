@@ -929,3 +929,7 @@ for(const template of [study,pro,reading,scene,fullPilot]){
  assert.ok(hook.includes("samplingStrategy: calibration.samplingStrategy ?? 'elg-result'"));
 }
 console.log('All five preview templates default to buffered result-driven recording, gate remains off.');
+
+assert.doesNotThrow(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',frameBufferCapacity:1}));
+assert.throws(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker'}),/stream-worker requires/);
+assert.throws(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',frameBufferOverflow:'drop-newest'}),/stream-worker requires/);

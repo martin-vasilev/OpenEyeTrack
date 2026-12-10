@@ -8,6 +8,9 @@ const modelDir = join(outDir, "models");
 const ortDir = join(outDir, "ort");
 const mediapipeDir = join(outDir, "mediapipe", "wasm");
 
+await mkdir(join(outDir,"workers"),{recursive:true});
+for(const file of ["stream-acquisition.worker.mjs","LatestFrameBuffer.mjs"])await copyFile(join(root,"src","acquisition",file),join(outDir,"workers",file));
+
 const modelAssets = [
   {
     file: "gazeml_elg_i60x36_n32.onnx",
@@ -86,7 +89,8 @@ const manifest = {
     models: "models/",
     onnxRuntime: "ort/",
     mediapipeWasm: "mediapipe/wasm/",
-    faceLandmarkerWorker: "workers/face-landmarker.worker.js"
+    faceLandmarkerWorker: "workers/face-landmarker.worker.js",
+    streamAcquisitionWorker: "workers/stream-acquisition.worker.mjs"
   },
   models: Object.fromEntries(modelAssets.map(asset => [asset.file, asset.url])),
   runtimeDependencies: {
