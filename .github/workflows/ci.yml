@@ -26,6 +26,9 @@ jobs:
       - name: lab.js adapter regression tests
         run: node integrations/labjs/adapter.test.mjs
 
+      - name: Independent camera acquisition tests
+        run: node scripts/acquisition-benchmark.test.mjs
+
       - name: SDK contract smoke test
         run: npm run test:sdk
 
