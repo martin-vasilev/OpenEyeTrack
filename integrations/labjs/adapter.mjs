@@ -472,8 +472,9 @@ export class OpenEyeTrackLabAdapter {
     this.cameraGate=resolveCameraGateOptions(this.options);
     this.cameraGateAttempts=[];this.cameraGateAccepted=false;this.cameraGateRuntime=null;this.cameraGateAbort=null;
     if(!['dual','paired'].includes(this.options.elgPreprocessing??'dual'))throw Error('Invalid elgPreprocessing');
-    if(!['main','worker','hybrid'].includes(this.options.elgExecution??'main'))throw Error('Invalid elgExecution');
-    if(['worker','hybrid'].includes(this.options.elgExecution)&&(this.options.frameAcquisition!=='stream-worker'||this.options.samplingStrategy!=='elg-result'))throw Error('ELG worker requires stream-worker and elg-result');
+    if(!['main','worker','hybrid','hybrid-pipeline'].includes(this.options.elgExecution??'main'))throw Error('Invalid elgExecution');
+    if(['worker','hybrid','hybrid-pipeline'].includes(this.options.elgExecution)&&(this.options.frameAcquisition!=='stream-worker'||this.options.samplingStrategy!=='elg-result'))throw Error('ELG worker requires stream-worker and elg-result');
+    if(this.options.elgExecution==='hybrid-pipeline'&&(this.options.frameBufferCapacity??1)!==1)throw Error('hybrid-pipeline requires frameBufferCapacity 1');
     if(!['camera','elg-result'].includes(this.options.samplingStrategy??'camera'))throw Error('Invalid samplingStrategy');
     if(this.options.samplingStrategy==='elg-result'&&!['buffered','stream-worker'].includes(this.options.frameAcquisition??'camera'))throw Error('elg-result requires buffered or stream-worker frameAcquisition');
     if(!['camera','buffered','stream-worker'].includes(this.options.frameAcquisition??'camera'))throw Error('Invalid frameAcquisition');

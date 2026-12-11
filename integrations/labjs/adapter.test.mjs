@@ -954,3 +954,7 @@ assert.doesNotThrow(()=>assertMatchingBuild('abc','abc'));
 assert.throws(()=>assertMatchingBuild('abc','old'),/build mismatch/);
 assert.throws(()=>assertExecutionMode({}, {elgExecution:'hybrid'}),/unavailable/);
 assert.doesNotThrow(()=>assertExecutionMode({getFrameBufferDiagnostics:()=>({elgExecution:'hybrid',strategy:'stream-worker',samplingStrategy:'elg-result'})},{elgExecution:'hybrid',frameAcquisition:'stream-worker',samplingStrategy:'elg-result'}));
+
+assert.doesNotThrow(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',elgExecution:'hybrid-pipeline',frameBufferCapacity:1}));
+assert.throws(()=>new OpenEyeTrackLabAdapter({elgExecution:'hybrid-pipeline'}),/ELG worker requires/);
+assert.throws(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',elgExecution:'hybrid-pipeline',frameBufferCapacity:3}),/capacity 1|Capacity 1/);
