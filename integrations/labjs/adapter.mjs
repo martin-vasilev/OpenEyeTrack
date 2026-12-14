@@ -164,6 +164,7 @@ export function assertMatchingBuild(expected,actual){
 }
 export function assertExecutionMode(runtime,options){
   const actual=runtime.getFrameBufferDiagnostics?.();
+  if(options.mediaPipeDelegate==='GPU'&&actual?.mediaPipe?.requested!=='GPU')throw Error('Requested MediaPipe GPU option is unavailable in this SDK. No trials will run.');
   const requested=options.elgExecution??'main';
   if(requested!=='main'&&actual?.elgExecution!==requested)throw Error('Requested ELG execution '+requested+' is unavailable in this SDK. No trials will run.');
   if(options.samplingStrategy==='elg-result'&&actual?.samplingStrategy!=='elg-result')throw Error('Requested result-driven recording is unavailable. No trials will run.');
