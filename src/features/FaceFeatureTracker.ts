@@ -13,6 +13,7 @@ export interface FaceFeatureTrackerOptions {
   workerUrl?: string;
   diagnostics?: boolean;
   delegate?: "CPU" | "GPU";
+  maxHz?: number;
 }
 
 interface CachedFaceResult {
@@ -52,7 +53,7 @@ export class FaceFeatureTracker {
   private detectionInFlight = false;
   private lastDispatchMs = -Infinity;
   private lastVideoTime = -1;
-  private readonly mediaPipeIntervalMs = 1000 / 15;
+  private readonly mediaPipeIntervalMs: number;
   private lastInferenceMs: number | null = null;
   private sequenceId = 0;
   private bitmapReadyBySequence = new Map<number, number>();
@@ -61,7 +62,7 @@ export class FaceFeatureTracker {
   private fallbackReason: string | null = null;
   getDelegateDiagnostics(){ return {requested: this.options.delegate ?? "CPU", active: this.activeDelegate, fallbackReason: this.fallbackReason}; }
   private diagnostics:boolean;
-  constructor(private readonly options: FaceFeatureTrackerOptions = {}) {this.diagnostics=options.diagnostics??true;}
+  constructor(private readonly options: FaceFeatureTrackerOptions = {}) {this.diagnostics=options.diagnostics??true;const hz=options.maxHz??15;if(!Number.isFinite(hz)||hz<1||hz>60)throw Error("Invalid MediaPipe maximum frequency");this.mediaPipeIntervalMs=1000/hz;}
   setDiagnosticsEnabled(enabled:boolean):void{this.diagnostics=enabled;this.bitmapReadyBySequence.clear();resetMediaPipeDiagnostics();}
 
   async initialize(): Promise<void> {

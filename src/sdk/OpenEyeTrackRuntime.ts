@@ -77,6 +77,8 @@ export interface OpenEyeTrackRuntimeOptions extends OpenEyeTrackRecordingOptions
   frameAcquisition?: "camera" | "buffered" | "stream-worker";
   /** Experimental recording-only ELG worker; requires stream-worker acquisition. */
   mediaPipeDelegate?: "CPU" | "GPU";
+  /** Optional maximum face-landmark dispatch frequency; default 15 Hz. */
+  mediaPipeMaxHz?: number;
   elgExecution?: "main" | "worker" | "hybrid" | "hybrid-pipeline";
   elgPreprocessing?: "dual" | "paired";
   samplingStrategy?: "camera" | "elg-result";
@@ -434,6 +436,7 @@ export class OpenEyeTrackRuntime {
     if (options.mediaPipeDelegate !== undefined && !["CPU", "GPU"].includes(options.mediaPipeDelegate)) throw Error("Invalid mediaPipeDelegate");
     this.faceTracker = new FaceFeatureTracker({
       delegate: options.mediaPipeDelegate ?? "CPU",
+      maxHz: options.mediaPipeMaxHz,
       diagnostics: this.mode === "dev",
       mediapipeWasmBaseUrl: this.assets.mediapipeWasmBaseUrl,
       faceLandmarkerModelUrl: this.assets.faceLandmarkerModelUrl,
@@ -848,6 +851,12 @@ export class OpenEyeTrackRuntime {
   downloadValidationData(): void { this.sessionData.downloadValidation(); }
 
   downloadSessionMetadata(): void { this.sessionData.downloadMetadata(); }
+
+  /** Diagnostic benchmark only: warm up the real feature model without fitting a gaze calibration. */
+  async prepareUncalibratedBenchmark(): Promise<void> {
+    if (!this.connected || this.recording) throw Error("Connect camera before benchmark preparation");
+    await this.prepareFeatureModel();
+  }
 
   private async prepareFeatureModel(): Promise<void> {
     this.latestAppearance = null;

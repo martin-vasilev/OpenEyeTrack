@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenEyeTrack sustained CPU benchmark</title><style>body{font:16px system-ui;max-width:900px;margin:24px auto;padding:0 16px}fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;border:1px solid #bbb}label{display:flex;flex-direction:column;gap:4px}button,select,input{font:inherit;padding:7px}button{margin:8px 4px}video{width:240px;max-width:100%;display:block}pre{white-space:pre-wrap;background:#eee;color:#111;padding:12px}table{border-collapse:collapse;width:100%}td,th{padding:5px;border-bottom:1px solid #ddd;text-align:right}td:first-child,th:first-child{text-align:left}</style>
+<h1>Sustained CPU benchmark</h1><p>Actual OpenEyeTrack SDK, camera acquisition worker, CPU MediaPipe and paired WASM ELG. No gaze calibration or lab.js. Keep your face visible and the tab in the foreground. All processing is local.</p>
+<fieldset id="settings"><legend>Workload settings</legend>
+<label>Run duration (seconds)<input id="duration" type="number" min="30" max="900" value="300"></label>
+<label>MediaPipe maximum Hz<select id="mp"><option>5</option><option>7.5</option><option>10</option><option selected>15</option><option>20</option><option>30</option></select></label>
+<label>Camera FPS<select id="fps"><option>30</option><option selected>60</option></select></label>
+<label>Camera resolution<select id="resolution"><option>640x480</option><option selected>1280x720</option></select></label>
+<label>ELG preprocessing<select id="pre"><option selected>paired</option><option>dual</option></select></label>
+<label>Recording mode<select id="mode"><option selected>dev</option><option>normal</option></select></label>
+<label>Blink detection<select id="blink"><option selected>true</option><option>false</option></select></label>
+<label>Acquisition<select id="acq"><option selected>stream-worker</option><option>buffered</option></select></label>
+<label>Waiting frame capacity<select id="capacity"><option selected>1</option><option>2</option><option>3</option></select></label>
+<label>Calibration before run<select id="cal"><option selected value="no">None (throughput only)</option><option value="yes">Quick 9-point setup</option></select></label>
+</fieldset><button id="start">Start benchmark</button><button id="stop" disabled>Finish early</button><button id="save" disabled>Save JSON</button><video id="video" autoplay muted playsinline></video><pre id="status">Ready.</pre>
+<table><thead><tr><th>Interval (s)</th><th>ELG Hz</th><th>Delivered Hz*</th><th>Overwritten*</th><th>Pressure</th></tr></thead><tbody id="rows"></tbody></table><p>* Delivered frames are not camera acquisition frequency. For stream-worker, overwritten-frame totals are available in the final worker summary, not the live main-thread counters. Waiting capacity mainly affects buffered acquisition.</p>
+<script type="module">
+const $=id=>document.getElementById(id), now=()=>performance.now(), epoch=()=>Date.now();let runtime,report,stop=false,observer,interval,pressure='unavailable';
+const mean=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
+const pct=(a,p)=>{if(!a.length)return null;const b=[...a].sort((x,y)=>x-y);return b[Math.min(b.length-1,Math.floor(p*b.length))]};
+const finite=(a,k)=>a.map(x=>x[k]).filter(Number.isFinite);
+const distinct=(a,k)=>[...new Map(a.filter(x=>Number.isFinite(x[k])).map(x=>[x[k],x])).values()];
+const status=t=>$('status').textContent=t;
+function read(){const [width,height]=$('resolution').value.split('x').map(Number);return {duration:+$('duration').value,mediaPipeMaxHz:+$('mp').value,frameRate:+$('fps').value,width,height,elgPreprocessing:$('pre').value,mode:$('mode').value,blinkDetection:$('blink').value==='true',frameAcquisition:$('acq').value,frameBufferCapacity:+$('capacity').value,calibrate:$('cal').value==='yes'}}
+function appendRow(b){const tr=document.createElement('tr');for(const v of [b.startSec.toFixed(1)+'–'+b.endSec.toFixed(1),b.elgHz?.toFixed(2),b.deliveredHz?.toFixed(2),b.overwritten,b.pressure]){const td=document.createElement('td');td.textContent=v??'—';tr.append(td)}$('rows').append(tr)}
+function counters(){const d=runtime.getFrameBufferDiagnostics();return {completed:d.completed,recorded:d.resultRecorded,callbacks:d.callbacks,captured:d.captured,overflowDropped:d.overflowDropped,stream:d.stream,failed:d.failed,rejected:d.rejected}}
+function delta(a,b,k){return Number.isFinite(a[k])&&Number.isFinite(b[k])?a[k]-b[k]:null}
+function mem(){return performance.memory?{usedJSHeapSize:performance.memory.usedJSHeapSize,totalJSHeapSize:performance.memory.totalJSHeapSize}:null}
+$('stop').onclick=()=>{stop=true;$('stop').disabled=true;status('Finishing current benchmark…')};
+$('save').onclick=()=>{const a=document.createElement('a'),u=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));a.href=u;a.download='oet-sustained-cpu-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)};
+$('start').onclick=async()=>{
+ const cfg=read();if(!Number.isFinite(cfg.duration)||cfg.duration<30||cfg.duration>900){status('Duration must be 30–900 seconds.');return}
+ stop=false;pressure='unavailable';$('start').disabled=true;$('settings').disabled=true;$('save').disabled=true;$('stop').disabled=false;$('rows').replaceChildren();
+ report={settings:cfg,buildId:null,environment:{userAgent:navigator.userAgent,hardwareConcurrency:navigator.hardwareConcurrency,deviceMemory:navigator.deviceMemory??null,crossOriginIsolated:crossOriginIsolated},pressureEvents:[],visibilityEvents:[],longTasks:[],intervals:[],sampleIntervals:[]};let visibility,po;
+ try{
+ status('Loading revision-pinned SDK…');const response=await fetch('./integrations/labjs/build.json?t='+Date.now(),{cache:'no-store'});if(!response.ok)throw Error('Preview manifest unavailable');const build=await response.json(),base=new URL(build.sdkBase),shared=new URL('../../',base);
+ if(!/^[a-f0-9]{40}$/.test(build.buildId)||base.origin!==location.origin||!base.pathname.endsWith('/builds/'+build.buildId+'/'))throw Error('Invalid preview manifest');
+ const sdk=await import(new URL('openeyetrack.es.js',base).href);if(sdk.OPEN_EYE_TRACK_BUILD_ID!==build.buildId)throw Error('SDK revision mismatch');report.buildId=build.buildId;
+ runtime=new sdk.OpenEyeTrackRuntime({video:$('video'),assetBaseUrl:base.href,assets:{modelsBaseUrl:new URL('models/',shared).href,ortWasmBaseUrl:new URL('ort/',shared).href,mediapipeWasmBaseUrl:new URL('mediapipe/wasm/',shared).href},mediaPipeDelegate:'CPU',mediaPipeMaxHz:cfg.mediaPipeMaxHz,elgExecution:'main',elgPreprocessing:cfg.elgPreprocessing,frameAcquisition:cfg.frameAcquisition,frameBufferCapacity:cfg.frameBufferCapacity,frameBufferOverflow:'drop-oldest',samplingStrategy:'elg-result',mode:cfg.mode,recordingProfile:cfg.mode==='dev'?'extended':'standard',blinkDetection:cfg.blinkDetection});
+ if(typeof runtime.prepareUncalibratedBenchmark!=='function')throw Error('Benchmark SDK not deployed');
+ status('Starting camera and warming up models…');report.camera=await runtime.start({width:cfg.width,height:cfg.height,frameRate:cfg.frameRate});delete report.camera.deviceId;delete report.camera.groupId;
+ if(cfg.calibrate){status('Complete calibration');const config={...runtime.getCalibrationConfig(),points:9,repetitions:2};report.setup=await runtime.runSetupProcedure({ui:'default',config});}else await runtime.prepareUncalibratedBenchmark();
+ if(stop)throw Error('Stopped before recording');
+ if('PressureObserver'in window){try{observer=new PressureObserver(records=>{for(const r of records){pressure=r.state;report.pressureEvents.push({epochMs:epoch(),time:r.time,state:r.state,source:r.source})}},{sampleInterval:1000});await observer.observe('cpu');pressure='waiting'}catch(e){report.pressureError=String(e);pressure='unavailable'}}
+ try{po=new PerformanceObserver(list=>{for(const e of list.getEntries())report.longTasks.push({startMs:e.startTime,durationMs:e.duration})});po.observe({type:'longtask',buffered:false})}catch{}
+ visibility=()=>{report.visibilityEvents.push({epochMs:epoch(),state:document.visibilityState});if(document.hidden)stop=true};document.addEventListener('visibilitychange',visibility);
+ runtime.startRecording();const started=now();report.recordingStartEpochMs=performance.timeOrigin+started;let last=started,prev=counters();
+ const tick=()=>{const t=now(),c=counters(),seconds=(t-last)/1000;if(seconds<.1)return;const n=delta(c,prev,'completed'),camera=delta(c,prev,'callbacks');const b={startSec:(last-started)/1000,endSec:(t-started)/1000,epochMs:performance.timeOrigin+t,elgHz:n===null?null:n/seconds,deliveredHz:camera===null?null:camera/seconds,overwritten:cfg.frameAcquisition==='stream-worker'?null:delta(c,prev,'overflowDropped'),recorded:delta(c,prev,'recorded'),pressure,heap:mem(),counters:c};report.intervals.push(b);appendRow(b);last=t;prev=c;status('Elapsed '+((t-started)/1000).toFixed(1)+' / '+cfg.duration+' s | ELG '+(b.elgHz?.toFixed(1)??'—')+' Hz | '+pressure)};
+ while(!stop&&now()-started<cfg.duration*1000){await new Promise(r=>setTimeout(r,250));if(now()-last>=5000)tick()}tick();
+ const recordingSeconds=(now()-started)/1000;const samples=await runtime.finishRecording();report.recordingEndEpochMs=epoch();report.frameBuffer=runtime.getFrameBufferDiagnostics();report.frameDiagnostics=runtime.getFrameDiagnostics();report.sampleCount=samples.length;
+ const results=runtime.getBufferedFrameResults();report.results=results;
+ const t0=report.recordingStartEpochMs;const ts=s=>s.elgAcquisitionTimestampMs??s.timestamp;const ordered=samples.filter(s=>Number.isFinite(ts(s))).sort((a,b)=>ts(a)-ts(b));
+ for(let start=0;start<recordingSeconds;start+=10){const a=ordered.filter(s=>ts(s)>=t0+start*1000&&ts(s)<t0+(start+10)*1000),d=distinct(a,'mediaPipeSequenceId'),e=distinct(a,'elgSequenceId');const times=e.map(ts),gaps=times.slice(1).map((x,i)=>x-times[i]);report.sampleIntervals.push({startSec:start,count:e.length,meanElgMs:mean(finite(e,'elgOnnxInferenceMs')),meanCropMs:mean(finite(e,'elgCropPreprocessMs')),meanMediaPipeMs:mean(finite(d,'mediaPipeWorkerInferenceMs')),meanLandmarkAgeMs:mean(finite(e,'landmarkAgeMs')),p95GapMs:pct(gaps,.95)})}
+ report.samples=samples.map(s=>({timestamp:s.timestamp,elgSequenceId:s.elgSequenceId,elgAcquisitionTimestampMs:s.elgAcquisitionTimestampMs,elgProcessedTimestampMs:s.elgProcessedTimestampMs,elgOnnxInferenceMs:s.elgOnnxInferenceMs,elgCropPreprocessMs:s.elgCropPreprocessMs,mediaPipeSequenceId:s.mediaPipeSequenceId,mediaPipeWorkerInferenceMs:s.mediaPipeWorkerInferenceMs,mediaPipeEndToEndMs:s.mediaPipeEndToEndMs,landmarkAgeMs:s.landmarkAgeMs}));
+ status('Finished. '+samples.length+' recorded estimates. Save JSON to analyse sustained performance.');
+ }catch(e){report.error=String(e);status('Error: '+e)}finally{observer?.disconnect();observer=null;po?.disconnect();if(visibility)document.removeEventListener('visibilitychange',visibility);runtime?.close();runtime=null;$('settings').disabled=false;$('start').disabled=false;$('stop').disabled=true;$('save').disabled=false}
+};
+</script></html>
