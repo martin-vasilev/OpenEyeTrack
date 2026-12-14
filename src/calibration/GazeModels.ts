@@ -2,11 +2,12 @@ import type { EyeHeadFeatures } from "../features/EyeHeadFeatures";
 import type { CalibrationObservation } from "./LinearGazeModel";
 import type { GazeEstimator } from "../gaze/GazeEstimator";
 
-export type GazeModelType = "linear" | "polynomial" | "rbf" | "knn";
+export type GazeModelType = "linear" | "polynomial" | "rbf" | "knn" | "gam" | "full_quadratic";
 export type HeadPoseMode = "off" | "position" | "position_orientation";
 export interface GazeModelConfig {
   type:GazeModelType;ridge:number;rbfGamma:number;knnK:number;
   headPoseMode?:HeadPoseMode;
+  splineKnots?:number;
   /** Legacy v0.2.16 compatibility. true maps to position_orientation. */
   includeHeadPose?:boolean;
 }
@@ -47,7 +48,7 @@ function dot(a:number[],b:number[]){return a.reduce((s,v,i)=>s+v*b[i],0);}
 
 class FeatureRidgeEstimator implements GazeEstimator {
   readonly name:string;private bx:number[]|null=null;private by:number[]|null=null;private mean:number[]=[];private sd:number[]=[];
-  constructor(private quadratic:boolean,private lambda:number,private headPoseMode:HeadPoseMode="off"){
+  constructor(private quadratic:boolean|"full",private lambda:number,private headPoseMode:HeadPoseMode="off"){
     const suffix=headPoseMode==="off"?"":headPoseMode==="position"?"+head-position":"+head-full";
     this.name=(quadratic?"polynomial":"linear")+suffix;
   }
@@ -57,7 +58,7 @@ class FeatureRidgeEstimator implements GazeEstimator {
     const[x=0,y=0,dx=0,dy=0]=r;
     // Head features enter only as linear main effects. Quadratic terms are kept
     // exclusively for eye features to avoid unstable eye×head interactions.
-    const eyeTerms=[x*x,y*y,x*y,x*dx,y*dy];
+    const eyeTerms=this.quadratic==="full"?[x*x,x*y,x*dx,x*dy,y*y,y*dx,y*dy,dx*dx,dx*dy,dy*dy]:[x*x,y*y,x*y,x*dx,y*dy];
     return[1,...r,...eyeTerms];
   }
   predict(f:EyeHeadFeatures){if(!this.bx||!this.by)return null;const x=this.expand(applyStandardize(modelVector(f,this.headPoseMode),this.mean,this.sd));return{x:dot(this.bx,x),y:dot(this.by,x),confidence:1,support:1,extrapolating:false};}
@@ -69,6 +70,39 @@ class FeatureRidgeEstimator implements GazeEstimator {
     if(savedMode!==this.headPoseMode)throw new Error("Saved calibration head-pose setting is incompatible.");
     this.bx=s.bx;this.by=s.by;this.mean=s.mean;this.sd=s.sd;
   }
+}
+
+
+/** Uniform cubic B-spline basis, last basis omitted, linear boundary extrapolation.
+ * Matches the offline SplineTransformer(degree=3, include_bias=false) design. */
+function splineBasis(value:number,lo:number,hi:number,count:number):number[]{
+  if(hi-lo<1e-9)return Array(count+1).fill(0);
+  const step=(hi-lo)/(count-1), knots=Array.from({length:count+6},(_,i)=>lo+(i-3)*step);
+  const z=Math.max(lo,Math.min(hi,value));
+  function basis(x:number,degree:number):number[]{
+    let a=knots.slice(0,-1).map((t,i)=>x>=t&&x<knots[i+1]?1:0) as number[];
+    for(let d=1;d<=degree;d++)a=a.slice(0,-1).map((v,i)=>(x-knots[i])/(knots[i+d]-knots[i])*v+(knots[i+d+1]-x)/(knots[i+d+1]-knots[i+1])*a[i+1]);
+    return a;
+  }
+  const a=basis(z,3), q=basis(z,2);
+  return a.slice(0,-1).map((v,i)=>v+(value-z)*(q[i]-q[i+1])/step);
+}
+class AdditiveSplineEstimator implements GazeEstimator {
+  readonly name="gam"; private mean:number[]=[];private sd:number[]=[];private ranges:number[][]=[];private bx:number[]|null=null;private by:number[]|null=null;
+  constructor(private lambda:number,private count:number,private mode:HeadPoseMode){
+    if(!Number.isInteger(count)||count<3||count>7||!Number.isFinite(lambda)||lambda<=0)throw Error("Invalid GAM calibration parameters");
+  }
+  private expand(z:number[]){return [1,...this.ranges.flatMap(([lo,hi],i)=>splineBasis(z[i],lo,hi,this.count)),...z.slice(4)];}
+  fit(obs:CalibrationObservation[]){
+    if(obs.length<5)throw Error("Need at least 5 calibration observations.");
+    const s=standardize(obs.map(o=>modelVector(o.features,this.mode)));this.mean=s.mean;this.sd=s.sd;
+    this.ranges=Array.from({length:4},(_,i)=>s.rows.reduce(([lo,hi],r)=>[Math.min(lo,r[i]),Math.max(hi,r[i])],[Infinity,-Infinity]));
+    const x=s.rows.map(r=>this.expand(r));this.bx=ridgeFit(x,obs.map(o=>o.targetX),this.lambda);this.by=ridgeFit(x,obs.map(o=>o.targetY),this.lambda);
+  }
+  predict(f:EyeHeadFeatures){if(!this.bx||!this.by)return null;const x=this.expand(applyStandardize(modelVector(f,this.mode),this.mean,this.sd));return {x:dot(this.bx,x),y:dot(this.by,x),confidence:1,support:1,extrapolating:false};}
+  get calibrated(){return this.bx!==null;}
+  serialize(){return {mean:this.mean,sd:this.sd,ranges:this.ranges,bx:this.bx,by:this.by,count:this.count,mode:this.mode};}
+  restore(s:any){if(s?.count!==this.count||s?.mode!==this.mode||!Array.isArray(s.mean)||!Array.isArray(s.sd)||!Array.isArray(s.ranges)||!Array.isArray(s.bx)||!Array.isArray(s.by))throw Error("Incompatible GAM calibration");this.mean=s.mean;this.sd=s.sd;this.ranges=s.ranges;this.bx=s.bx;this.by=s.by;}
 }
 
 /** Linear global mapping plus local RBF correction. Weak RBF support fades to the linear baseline instead of (0,0). */
@@ -101,6 +135,8 @@ export function serializeGazeEstimator(model:GazeEstimator,c:GazeModelConfig):Se
 export function restoreGazeEstimator(c:GazeModelConfig,s:SerializedGazeModel):GazeEstimator {if(s.version!==1||s.type!==c.type)throw new Error("Saved calibration is incompatible.");const model=createGazeEstimator(c) as GazeEstimator&{restore?:(x:unknown)=>void};if(!model.restore)throw new Error("This gaze model cannot currently be restored.");model.restore(s.state);return model;}
 export function createGazeEstimator(c:GazeModelConfig):GazeEstimator {
   const headPoseMode=resolveHeadPoseMode(c);
+  if(c.type==="gam")return new AdditiveSplineEstimator(c.ridge,c.splineKnots??5,headPoseMode);
+  if(c.type==="full_quadratic")return new FeatureRidgeEstimator("full",c.ridge,headPoseMode);
   if(c.type==="linear")return new FeatureRidgeEstimator(false,c.ridge,headPoseMode);
   if(c.type==="polynomial")return new FeatureRidgeEstimator(true,c.ridge,headPoseMode);
   if(c.type==="rbf")return new RbfKernelEstimator(c.rbfGamma,c.ridge,headPoseMode);
