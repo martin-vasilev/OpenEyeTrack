@@ -147,8 +147,8 @@ for (const name of ['pro-anti-saccade','provo-large-print-reading','scene-viewin
   }
   visit('root');
   assert.equal(seen.size,Object.keys(s.components).length);
-  assert.equal(s.components['5'].parameters.length,name==='provo-large-print-reading'?47:44);
-  for(const [key,value,type] of [['operatingMode','normal','string'],['blinkDetection','true','boolean'],['recordingProfile','standard','string'],['compactData','true','boolean'],['timingDiagnostics','false','boolean'],['gazeDecimalPlaces','-1','number']]) {
+  assert.equal(s.components['5'].parameters.length,name==='provo-large-print-reading'?48:45);
+  for(const [key,value,type] of [['mediaPipeDelegate','CPU','string'],['operatingMode','normal','string'],['blinkDetection','true','boolean'],['recordingProfile','standard','string'],['compactData','true','boolean'],['timingDiagnostics','false','boolean'],['gazeDecimalPlaces','-1','number']]) {
     const p=s.components['5'].parameters.find(p=>p.name===key);
     assert.deepEqual([p?.value,p?.type],[value,type]);
     assert.ok(s.components.root.messageHandlers[0].code.includes('calibration.'+key));
@@ -958,3 +958,7 @@ assert.doesNotThrow(()=>assertExecutionMode({getFrameBufferDiagnostics:()=>({elg
 assert.doesNotThrow(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',elgExecution:'hybrid-pipeline',frameBufferCapacity:1}));
 assert.throws(()=>new OpenEyeTrackLabAdapter({elgExecution:'hybrid-pipeline'}),/ELG worker requires/);
 assert.throws(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',elgExecution:'hybrid-pipeline',frameBufferCapacity:3}),/capacity 1|Capacity 1/);
+
+assert.throws(()=>assertExecutionMode({}, {mediaPipeDelegate:'GPU'}),/MediaPipe GPU/);
+assert.doesNotThrow(()=>assertExecutionMode({getFrameBufferDiagnostics:()=>({mediaPipe:{requested:'GPU',active:null}})}, {mediaPipeDelegate:'GPU'}));
+assert.throws(()=>new OpenEyeTrackLabAdapter({mediaPipeDelegate:'invalid'}),/mediaPipeDelegate/);
