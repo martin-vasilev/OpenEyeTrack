@@ -650,7 +650,7 @@ try{
   empty.loadSdk=async()=>({calibrationPreparationMarkup:()=>''});
   await assert.rejects(()=>empty.preloadPreparation(),/Preparation guide is empty/);
 }finally{Object.assign(globalThis,savedPrepGlobals);}
-for(const s of [study,reading,pro,scene])assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('adapter.mjs?v=0.4.19'));
+for(const s of [study,reading,pro,scene])assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('adapter.mjs?v=0.4.20'));
 console.log('Early shared preparation preload, atomic guide mounting, camera consent ordering and retry guards passed.');
 
 assert.equal(new OpenEyeTrackLabAdapter().options.calibrationTargetProgress,'none');
@@ -697,7 +697,7 @@ assert.equal(archiveText.join(' ').split(/\s+/).length,2745);
 assert.equal(totalPages,213);
 assert.equal(yesCount,27);
 assert.equal(fullPilot.components['5'].parameters.find(p=>p.name==='breakEveryPassages').value,'11');
-assert.ok(fullPilot.components.root.messageHandlers[0].code.includes('adapter.mjs?v=0.4.19'));
+assert.ok(fullPilot.components.root.messageHandlers[0].code.includes('adapter.mjs?v=0.4.20'));
 const blockOptions={every:11,total:55,points:9,repetitions:1,maxAttempts:2};
 assert.throws(()=>new OpenEyeTrackLabAdapter({readingBreak:{...blockOptions,every:0}}),/Invalid reading break/);
 assert.equal(new OpenEyeTrackLabAdapter().readingBreakConfig,null);

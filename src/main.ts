@@ -219,7 +219,7 @@ let poorValidationTargets:import("./calibration/CalibrationController").Validati
 
 startButton.onclick=async()=>{try{status.textContent="Loading tracking runtime…";const settings=await runtime.start();placeholder.hidden=true;startButton.disabled=true;stopButton.disabled=false;recordButton.disabled=!calibration.model.calibrated;calibrateButton.disabled=false;updateStatus(settings);statusTimer=window.setInterval(()=>updateStatus(settings),500);}catch(e){status.textContent=`Startup error: ${e instanceof Error?e.message:String(e)}`;}};
 recordButton.onclick=()=>{if(!calibration.model.calibrated)return;if(recording)void finishRecording("recording_stop");else beginRecording();};
-stopButton.onclick=()=>{closeHeadPosition();if(recording)void finishRecording("recording_stop");if(statusTimer!==null)clearInterval(statusTimer);overlay.clear();runtime.stop();headGuard.reset();placeholder.hidden=false;startButton.disabled=false;stopButton.disabled=true;recordButton.disabled=true;calibrateButton.disabled=true;validateButton.disabled=true;gazeDot.hidden=true;exportButton.disabled=!lastRecording.length;status.textContent="Camera stopped.";};
+stopButton.onclick=async()=>{closeHeadPosition();if(recording||recordingFinishPending)await finishRecording("recording_stop");if(statusTimer!==null)clearInterval(statusTimer);overlay.clear();runtime.stop();headGuard.reset();placeholder.hidden=false;startButton.disabled=false;stopButton.disabled=true;recordButton.disabled=true;calibrateButton.disabled=true;validateButton.disabled=true;gazeDot.hidden=true;exportButton.disabled=!lastRecording.length;status.textContent="Camera stopped.";};
 exportButton.onclick=()=>downloadCsv(lastRecording);
 downloadCalibrationData.onclick=()=>sessionData.downloadCalibration();
 downloadValidationData.onclick=()=>sessionData.downloadValidation();
@@ -324,7 +324,7 @@ async function runMainComparisonBenchmark():Promise<void>{
       await new Promise<void>(resolve=>window.setTimeout(resolve,Math.max(0,targetEnd-performance.now())));
     }
     runtime.sendMessage("BENCHMARK_RECORDING_STOP");
-    lastRecording=runtime.stopRecording();
+    lastRecording=await runtime.finishRecording();
     await runtime.drain();
     const recordingSummary=summarizeRecordingBenchmark(lastRecording);
     lastComparisonBenchmark={
@@ -335,6 +335,7 @@ async function runMainComparisonBenchmark():Promise<void>{
       calibration:calibration.calibrationSummary,
       validationMetrics:runtime.getValidationMetrics(),
       frameDiagnostics:runtime.getFrameDiagnostics(),
+      frameBuffer:runtime.getFrameBufferDiagnostics(),
       recordingBenchmark:recordingSummary,
       benchmarkProtocol:{
         calibrationPreset:"full-defaults",
@@ -357,8 +358,16 @@ async function runMainComparisonBenchmark():Promise<void>{
   }
 }
 
-function beginRecording(){overlay.clear();headGuard.setConfig(readHeadGuardConfig());headGuard.start(latestFeatures);runtime.startRecording();runtime.setTrial("test");runtime.sendMessage("recording_start");recording=true;recordButton.textContent="Stop recording";exportButton.disabled=true;}
-async function finishRecording(event:string){runtime.sendMessage(event);recording=false;recordButton.textContent="Processing eye data…";await runtime.drain();lastRecording=runtime.stopRecording();recordButton.textContent="Start recording";exportButton.disabled=!lastRecording.length;headGuard.reset();}
+let recordingFinishPending:Promise<void>|null=null;
+function beginRecording(){if(recordingFinishPending||recording)return;overlay.clear();headGuard.setConfig(readHeadGuardConfig());headGuard.start(latestFeatures);runtime.startRecording();runtime.setTrial("test");runtime.sendMessage("recording_start");recording=true;recordButton.textContent="Stop recording";exportButton.disabled=true;}
+function finishRecording(event:string):Promise<void>{
+  if(recordingFinishPending)return recordingFinishPending;
+  if(!recording)return Promise.resolve();
+  runtime.sendMessage(event);recording=false;recordButton.disabled=true;recordButton.textContent="Processing eye data…";
+  recordingFinishPending=(async()=>{try{lastRecording=await runtime.finishRecording();await runtime.drain();}
+  finally{recordButton.textContent="Start recording";recordButton.disabled=!calibration.model.calibrated;exportButton.disabled=!lastRecording.length;headGuard.reset();recordingFinishPending=null;}})();
+  return recordingFinishPending;
+}
 function interruptForHeadMovement(reason:string){if(!recording)return;finishRecording("head_movement_interrupt");headWarningText.textContent=`Recording stopped because ${reason}.`;headWarning.hidden=false;status.textContent=`Recording interrupted: ${reason}. ${lastRecording.length} samples retained and available for export.`;}
 
 function handleRuntimeFrame(frame:OpenEyeTrackRuntimeFrame){
@@ -407,14 +416,14 @@ function launchDemoTask(name:string){
 }
 function returnToDemoGallery(){
   stopDemoTaskTimers();demoVideo.pause();demoRunner.hidden=true;demoHome.hidden=false;activeDemoTask=null;
-  if(recording){tracker.mark("demo_gallery");tracker.setTrial("demo-gallery");}
+  if(recording){tracker.mark("demo_gallery");runtime.setTrial("demo-gallery");}
 }
 function updateDemoTrial(){
   if(!recording||!activeDemoTask)return;
-  if(activeDemoTask==="images")tracker.setTrial(`demo-images-${demoIndices.images+1}`);
-  else if(activeDemoTask==="text")tracker.setTrial(`demo-text-${demoIndices.text+1}`);
-  else if(activeDemoTask==="video")tracker.setTrial(`demo-video-${demoIndices.video+1}`);
-  else tracker.setTrial(`demo-${activeDemoTask}`);
+  if(activeDemoTask==="images")runtime.setTrial(`demo-images-${demoIndices.images+1}`);
+  else if(activeDemoTask==="text")runtime.setTrial(`demo-text-${demoIndices.text+1}`);
+  else if(activeDemoTask==="video")runtime.setTrial(`demo-video-${demoIndices.video+1}`);
+  else runtime.setTrial(`demo-${activeDemoTask}`);
 }
 async function finishDemo(exitWithoutResults=false){
   stopDemoTaskTimers();demoVideo.pause();
@@ -469,13 +478,13 @@ async function runSaccadeTask(){
   for(let trial=1;trial<=10;trial++){
     if(token!==demoTaskToken)return;
     const side=trial%2===0?"right":"left";saccadeProgress.textContent=`Trial ${trial} of 10 · ${saccadeMode==="pro"?"look at the dot":"look to the opposite side"}`;
-    saccadeTarget.hidden=true;saccadeFixation.hidden=false;tracker.setTrial(`demo-proanti-${saccadeMode}-${trial}-fixation`);
+    saccadeTarget.hidden=true;saccadeFixation.hidden=false;runtime.setTrial(`demo-proanti-${saccadeMode}-${trial}-fixation`);
     await demoWait(900+(trial%3)*120);if(token!==demoTaskToken)return;
     saccadeFixation.hidden=true;saccadeTarget.hidden=false;saccadeTarget.classList.toggle("left",side==="left");saccadeTarget.classList.toggle("right",side==="right");
-    tracker.setTrial(`demo-proanti-${saccadeMode}-${trial}`);tracker.mark(`saccade_target_${side}`);
+    runtime.setTrial(`demo-proanti-${saccadeMode}-${trial}`);tracker.mark(`saccade_target_${side}`);
     await demoWait(750);if(token!==demoTaskToken)return;saccadeTarget.hidden=true;await demoWait(250);
   }
-  saccadeStage.hidden=true;proantiIntro.hidden=false;startSaccadeTask.textContent="Run 10 trials again";tracker.mark("saccade_block_complete");tracker.setTrial("demo-proanti-complete");
+  saccadeStage.hidden=true;proantiIntro.hidden=false;startSaccadeTask.textContent="Run 10 trials again";tracker.mark("saccade_block_complete");runtime.setTrial("demo-proanti-complete");
 }
 function demoWait(ms:number){return new Promise<void>(resolve=>window.setTimeout(resolve,ms));}
 
@@ -484,8 +493,8 @@ document.querySelectorAll<HTMLButtonElement>("[data-stroop-color]").forEach(btn=
 function resetStroopTask(){demoTaskToken++;stroopTrial=0;stroopCorrect=0;stroopIntro.hidden=false;stroopStage.hidden=true;stroopFeedback.textContent="";startStroopTask.textContent="Start 12 trials";}
 function startStroopTaskRun(){demoTaskToken++;stroopTrial=0;stroopCorrect=0;stroopIntro.hidden=true;stroopStage.hidden=false;showStroopTrial();}
 function showStroopTrial(){
-  if(stroopTrial>=STROOP_TRIALS.length){stroopProgress.textContent="Complete";stroopWord.textContent="Done";stroopWord.style.color="#172033";stroopFeedback.textContent=`${stroopCorrect} / ${STROOP_TRIALS.length} correct`;tracker.mark("stroop_complete");tracker.setTrial("demo-stroop-complete");return;}
-  const t=STROOP_TRIALS[stroopTrial];stroopProgress.textContent=`Trial ${stroopTrial+1} of ${STROOP_TRIALS.length}`;stroopWord.textContent=t.word;stroopWord.style.color=t.color;stroopFeedback.textContent="";stroopStartedAt=performance.now();tracker.setTrial(`demo-stroop-${t.condition}-${stroopTrial+1}`);tracker.mark(`stroop_${t.condition}_${t.word.toLowerCase()}_${t.color}`);
+  if(stroopTrial>=STROOP_TRIALS.length){stroopProgress.textContent="Complete";stroopWord.textContent="Done";stroopWord.style.color="#172033";stroopFeedback.textContent=`${stroopCorrect} / ${STROOP_TRIALS.length} correct`;tracker.mark("stroop_complete");runtime.setTrial("demo-stroop-complete");return;}
+  const t=STROOP_TRIALS[stroopTrial];stroopProgress.textContent=`Trial ${stroopTrial+1} of ${STROOP_TRIALS.length}`;stroopWord.textContent=t.word;stroopWord.style.color=t.color;stroopFeedback.textContent="";stroopStartedAt=performance.now();runtime.setTrial(`demo-stroop-${t.condition}-${stroopTrial+1}`);tracker.mark(`stroop_${t.condition}_${t.word.toLowerCase()}_${t.color}`);
 }
 function answerStroop(answer:string){
   if(stroopIntro.hidden===false||stroopTrial>=STROOP_TRIALS.length)return;
@@ -503,26 +512,26 @@ async function runVisualWorldTask(){
     visualWorldProgress.textContent=`Trial ${visualWorldTrial+1} of ${VISUAL_WORLD_TRIALS.length}`;
     visualWorldPrompt.textContent="Preview the objects…";
     visualWorldGrid.innerHTML=t.objects.map(([name,emoji],i)=>`<div class="visualworld-object" data-object="${name}" data-aoi="${i+1}"><span>${emoji}</span></div>`).join("");
-    tracker.setTrial(`demo-visualworld-${visualWorldTrial+1}-preview`);tracker.mark(`visualworld_preview_${visualWorldTrial+1}`);
+    runtime.setTrial(`demo-visualworld-${visualWorldTrial+1}-preview`);tracker.mark(`visualworld_preview_${visualWorldTrial+1}`);
     await demoWait(1200);if(token!==demoTaskToken)return;
-    visualWorldPrompt.textContent=t.sentence;tracker.setTrial(`demo-visualworld-${visualWorldTrial+1}-spoken`);tracker.mark(`visualworld_sentence_${t.target}`);
+    visualWorldPrompt.textContent=t.sentence;runtime.setTrial(`demo-visualworld-${visualWorldTrial+1}-spoken`);tracker.mark(`visualworld_sentence_${t.target}`);
     speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(t.sentence);utterance.rate=.9;speechSynthesis.speak(utterance);
     await demoWait(3000);if(token!==demoTaskToken)return;
   }
-  speechSynthesis.cancel();visualWorldStage.hidden=true;visualWorldIntro.hidden=false;startVisualWorldTask.textContent="Run 6 trials again";tracker.mark("visualworld_block_complete");tracker.setTrial("demo-visualworld-complete");
+  speechSynthesis.cancel();visualWorldStage.hidden=true;visualWorldIntro.hidden=false;startVisualWorldTask.textContent="Run 6 trials again";tracker.mark("visualworld_block_complete");runtime.setTrial("demo-visualworld-complete");
 }
 
 startVisualSearchTask.onclick=()=>startVisualSearchBlock();
 function resetVisualSearchTask(){demoTaskToken++;visualSearchTrial=0;visualSearchIntro.hidden=false;visualSearchStage.hidden=true;visualSearchGrid.innerHTML="";visualSearchFeedback.textContent="";startVisualSearchTask.textContent="Start 8 trials";}
 function startVisualSearchBlock(){demoTaskToken++;visualSearchTrial=0;visualSearchIntro.hidden=true;visualSearchStage.hidden=false;showVisualSearchTrial();}
 function showVisualSearchTrial(){
-  if(visualSearchTrial>=VISUAL_SEARCH_TRIALS){visualSearchProgress.textContent="Complete";visualSearchFeedback.textContent="Search block complete";visualSearchGrid.innerHTML="";tracker.mark("visualsearch_complete");tracker.setTrial("demo-visualsearch-complete");return;}
+  if(visualSearchTrial>=VISUAL_SEARCH_TRIALS){visualSearchProgress.textContent="Complete";visualSearchFeedback.textContent="Search block complete";visualSearchGrid.innerHTML="";tracker.mark("visualsearch_complete");runtime.setTrial("demo-visualsearch-complete");return;}
   const count=48,targetIndex=(visualSearchTrial*17+11)%count;
   visualSearchProgress.textContent=`Trial ${visualSearchTrial+1} of ${VISUAL_SEARCH_TRIALS} · find the pink T`;visualSearchFeedback.textContent="";
   visualSearchGrid.innerHTML=Array.from({length:count},(_,i)=>i===targetIndex
     ?`<button class="search-item search-target" data-search-target="true" aria-label="Target T">T</button>`
     :`<button class="search-item search-distractor" data-search-target="false" style="--rot:${((i*37+visualSearchTrial*23)%4)*90}deg" aria-label="Distractor L">L</button>`).join("");
-  visualSearchStartedAt=performance.now();tracker.setTrial(`demo-visualsearch-${visualSearchTrial+1}`);tracker.mark(`visualsearch_trial_${visualSearchTrial+1}_target_${targetIndex}`);
+  visualSearchStartedAt=performance.now();runtime.setTrial(`demo-visualsearch-${visualSearchTrial+1}`);tracker.mark(`visualsearch_trial_${visualSearchTrial+1}_target_${targetIndex}`);
 }
 visualSearchGrid.onclick=e=>{
   const button=(e.target as HTMLElement).closest<HTMLButtonElement>("[data-search-target]");if(!button||visualSearchIntro.hidden===false)return;
@@ -534,8 +543,8 @@ visualSearchGrid.onclick=e=>{
 startSpotlightTask.onclick=()=>startSpotlightDemo();
 spotlightPrev.onclick=()=>changeSpotlightImage(-1);spotlightNext.onclick=()=>changeSpotlightImage(1);
 function resetSpotlightTask(){spotlightIndex=0;spotlightIntro.hidden=false;spotlightStage.hidden=true;renderSpotlightImage();}
-function startSpotlightDemo(){spotlightIntro.hidden=true;spotlightStage.hidden=false;renderSpotlightImage();tracker.setTrial(`demo-spotlight-${spotlightIndex+1}`);tracker.mark("spotlight_start");}
-function changeSpotlightImage(delta:number){spotlightIndex=(spotlightIndex+delta+SPOTLIGHT_IMAGES.length)%SPOTLIGHT_IMAGES.length;renderSpotlightImage();tracker.setTrial(`demo-spotlight-${spotlightIndex+1}`);tracker.mark(`spotlight_image_${spotlightIndex+1}`);}
+function startSpotlightDemo(){spotlightIntro.hidden=true;spotlightStage.hidden=false;renderSpotlightImage();runtime.setTrial(`demo-spotlight-${spotlightIndex+1}`);tracker.mark("spotlight_start");}
+function changeSpotlightImage(delta:number){spotlightIndex=(spotlightIndex+delta+SPOTLIGHT_IMAGES.length)%SPOTLIGHT_IMAGES.length;renderSpotlightImage();runtime.setTrial(`demo-spotlight-${spotlightIndex+1}`);tracker.mark(`spotlight_image_${spotlightIndex+1}`);}
 function renderSpotlightImage(){const x=SPOTLIGHT_IMAGES[spotlightIndex%SPOTLIGHT_IMAGES.length];spotlightImage.src=x.src;spotlightImage.alt=x.caption;spotlightCaption.textContent=`${spotlightIndex+1} / ${SPOTLIGHT_IMAGES.length} · ${x.caption}`;}
 function updateSpotlightWindow(viewportX:number,viewportY:number){
   if(activeDemoTask!=="spotlight"||spotlightStage.hidden)return;
@@ -561,7 +570,7 @@ function screenRegion(x:number,y:number){const v=y<.34?"top":y>.66?"bottom":"mid
 function setStep(name:"camera"|"calibration"|"validation"|"demo"){for(const n of ["camera","calibration","validation","demo"])q<HTMLElement>(`#step-${n}`).classList.toggle("active",n===name);}
 function updateCameraChecks(){const fps=tracker.getObservedFps();const faceOk=detectedFaces===1,eyesOk=latestFeatures!==null,fpsMeasured=fps!==null,fpsGood=(fps??0)>=25,position=facePositionStatus(latestFeatures,headPositionLatched);checkFace.classList.toggle("ok",faceOk);checkEyes.classList.toggle("ok",eyesOk);checkFps.classList.toggle("ok",fpsGood);checkFps.classList.toggle("warn",fpsMeasured&&!fpsGood);checkFpsLabel.textContent=fps?`Camera frame rate (${fps.toFixed(1)} FPS${fpsGood?"":" · low"})`:"Camera frame rate (measuring…)";continueCalibration.disabled=!(faceOk&&eyesOk);const acceptable=faceOk&&eyesOk&&position.ready;if(!headPositionScreen.hidden){if(acceptable){if(headPositionReadySince===null)headPositionReadySince=performance.now();if(performance.now()-headPositionReadySince>=500)headPositionLatched=true;}else if(!position.nearReady){headPositionReadySince=null;headPositionLatched=false;}}headPositionGuide.classList.toggle("ready",headPositionLatched||acceptable);headPositionMessage.classList.toggle("ready",headPositionLatched||acceptable);headPositionMessage.textContent=headPositionLatched?"Good position — continue when ready":position.message;headPositionContinue.disabled=!(faceOk&&eyesOk&&headPositionLatched);}
 function facePositionStatus(f:EyeHeadFeatures|null,relaxed=false){if(!f)return{ready:false,nearReady:false,message:"Position your face inside the guide"};const dx=f.headX-.5,dy=f.headY-.49,size=f.headZ;const xyLimit=relaxed?.16:.14,distanceMin=relaxed?.12:.13,distanceMax=relaxed?.54:.52;const yawLimit=relaxed?18:15,pitchLimit=relaxed?18:14,rollLimit=relaxed?18:15;const centered=Math.abs(dx)<=xyLimit&&Math.abs(dy)<=xyLimit,distanceOk=size>=distanceMin&&size<=distanceMax,yawOk=f.headYaw===null||Math.abs(f.headYaw)<=yawLimit,pitchOk=f.headPitch===null||Math.abs(f.headPitch)<=pitchLimit,rollOk=f.headRoll===null||Math.abs(f.headRoll)<=rollLimit;const ready=centered&&distanceOk&&yawOk&&pitchOk&&rollOk,nearReady=Math.abs(dx)<=.19&&Math.abs(dy)<=.19&&size>=.10&&size<=.58&&(f.headYaw===null||Math.abs(f.headYaw)<=22)&&(f.headPitch===null||Math.abs(f.headPitch)<=22)&&(f.headRoll===null||Math.abs(f.headRoll)<=22);if(!centered){const horizontal=dx<-.10?"Move slightly to your right":dx>.10?"Move slightly to your left":"";const vertical=dy<-.10?"Move slightly down":dy>.10?"Move slightly up":"";return{ready,nearReady,message:[horizontal,vertical].filter(Boolean).join(" · ")||"Centre your face"};}if(!distanceOk)return{ready,nearReady,message:size<distanceMin?"Move a little closer":"Move a little farther away"};if(!pitchOk)return{ready,nearReady,message:(f.headPitch??0)>0?"Lower your chin slightly":"Raise your chin slightly"};if(!yawOk)return{ready,nearReady,message:(f.headYaw??0)>0?"Turn your face slightly left":"Turn your face slightly right"};if(!rollOk)return{ready,nearReady,message:"Keep your head level"};return{ready,nearReady,message:"Good position — hold briefly"};}
-function updateStatus(settings:MediaTrackSettings){updateCameraChecks();if(calibrationActive||!calibrationSetup.hidden||!headWarning.hidden)return;if(runtime.isRecordingEnabled()&&runtime.getMode()==="normal"){status.textContent=`Recording · ${tracker.getSampleCount()} samples`;return;}const fps=tracker.getObservedFps(),fd=tracker.getFrameDiagnostics(),model=calibration.calibrationSummary?.config.model.type;status.textContent=["Camera running",`Resolution: ${settings.width??"?"} × ${settings.height??"?"}`,`Observed frame rate: ${fps?.toFixed(1)??"measuring…"} FPS`,`Camera track setting: ${fd.trackFps?.toFixed(1)??"?"} FPS`,`Video presented: ${fd.presentedFps?.toFixed(1)??"measuring…"} FPS`,`Frame callbacks: ${fd.callbackFps?.toFixed(1)??"measuring…"} Hz`,`Missed presented frames: ${fd.missedFrames}`,`Faces detected: ${detectedFaces}`,`Eye feature model: ${calibration.calibrationSummary?.config.featureModel??runtime.getFeatureModel()}`,`ELG acquisition: ${runtime.getAcquisitionMode()}`,`Gaze model: ${model??"not calibrated"}${headPoseModeLabel(calibration.calibrationSummary?.config.model)}`,`Calibration memory: ${calibration.hasCalibrationMemory?"available":"none"}`,`Head movement guard: ${headGuardInput.checked?"on":"off"}`,`Samples recorded: ${tracker.getSampleCount()}`].join("\n");}
+function updateStatus(settings:MediaTrackSettings){updateCameraChecks();if(calibrationActive||!calibrationSetup.hidden||!headWarning.hidden)return;if(runtime.isRecordingEnabled()&&runtime.getMode()==="normal"){status.textContent=`Recording · ${tracker.getSampleCount()} samples`;return;}const fps=tracker.getObservedFps(),fd=tracker.getFrameDiagnostics(),model=calibration.calibrationSummary?.config.model.type;status.textContent=["Camera running",`Resolution: ${settings.width??"?"} × ${settings.height??"?"}`,`Observed frame rate: ${fps?.toFixed(1)??"measuring…"} FPS`,`Camera track setting: ${fd.trackFps?.toFixed(1)??"?"} FPS`,`Video presented: ${fd.presentedFps?.toFixed(1)??"measuring…"} FPS`,`Frame callbacks: ${fd.callbackFps?.toFixed(1)??"measuring…"} Hz`,`Missed presented frames: ${fd.missedFrames}`,`Faces detected: ${detectedFaces}`,`Eye feature model: ${calibration.calibrationSummary?.config.featureModel??runtime.getFeatureModel()}`,`ELG acquisition: ${runtime.getFrameBufferDiagnostics().strategy} / ${runtime.getFrameBufferDiagnostics().samplingStrategy}`,`Gaze model: ${model??"not calibrated"}${headPoseModeLabel(calibration.calibrationSummary?.config.model)}`,`Calibration memory: ${calibration.hasCalibrationMemory?"available":"none"}`,`Head movement guard: ${headGuardInput.checked?"on":"off"}`,`Samples recorded: ${tracker.getSampleCount()}`].join("\n");}
 function headPoseModeLabel(modelConfig:CalibrationConfig["model"]|undefined){
   if(!modelConfig)return"";
   const mode=modelConfig.headPoseMode??(modelConfig.includeHeadPose?"position_orientation":"off");

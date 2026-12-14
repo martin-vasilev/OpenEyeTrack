@@ -7,6 +7,7 @@ import {
   BLINK_SETTINGS,
   createOpenEyeTrack,
   defaultCalibrationConfig,
+  defaultElgRecordingOptions,
   targetProgressFill,
   validationTargetOrder,
   formatDotDuration,
@@ -207,3 +208,9 @@ if(resultRows[0].timestamp!==performance.timeOrigin+10||resultRows[0].gazePublic
 console.log("Result-driven recording source context and duplicate suppression passed.");
 
 if(!portable.elgWorkerUrl.endsWith("/workers/elg-inference.worker.js"))throw Error("ELG worker asset resolution failed");
+
+// Stable defaults, with explicit feature-capability fallbacks.
+for(const [video,caps,acquisition,sampling] of [[{requestVideoFrameCallback(){}},{streamProcessor:true,videoFrame:true,worker:true},"stream-worker","elg-result"],[{requestVideoFrameCallback(){}},{streamProcessor:false,videoFrame:true,worker:true},"buffered","elg-result"],[{},{},"camera","camera"]]){
+  const p=defaultElgRecordingOptions(video,caps);if(p.frameAcquisition!==acquisition||p.samplingStrategy!==sampling||p.frameBufferCapacity!==1||p.elgExecution!=="main"||p.elgPreprocessing!=="paired"||p.frameBufferOverflow!=="drop-oldest")throw Error("Stable ELG defaults mismatch");
+}
+console.log("Stable ELG defaults and capability fallbacks passed.");

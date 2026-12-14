@@ -104,6 +104,23 @@ export interface OpenEyeTrackRuntimeOptions extends OpenEyeTrackRecordingOptions
   assets?: OpenEyeTrackAssetConfig;
 }
 
+/**
+ * Best measured ELG recording preset on the tested Chromium stream path.
+ * Conservative feature detection: browsers without the window processor
+ * use the callback buffer when available, otherwise legacy camera recording.
+ * Explicit options retain their existing semantics (including worker-only
+ * MediaStreamTrackProcessor support through explicit stream-worker).
+ */
+export function defaultElgRecordingOptions(video: Pick<HTMLVideoElement, "requestVideoFrameCallback">, capabilities: {streamProcessor?: boolean; videoFrame?: boolean; worker?: boolean} = {
+  streamProcessor: typeof (globalThis as unknown as {MediaStreamTrackProcessor?:unknown}).MediaStreamTrackProcessor === "function",
+  videoFrame: typeof VideoFrame !== "undefined",
+  worker: typeof Worker !== "undefined"
+}): Pick<OpenEyeTrackRuntimeOptions,"frameAcquisition"|"samplingStrategy"|"frameBufferCapacity"|"frameBufferOverflow"|"elgExecution"|"elgPreprocessing"> {
+  const stream=capabilities.streamProcessor&&capabilities.videoFrame&&capabilities.worker;
+  const frameAcquisition=stream?"stream-worker":typeof video.requestVideoFrameCallback==="function"?"buffered":"camera";
+  return {frameAcquisition,samplingStrategy:frameAcquisition==="camera"?"camera":"elg-result",frameBufferCapacity:1,frameBufferOverflow:"drop-oldest",elgExecution:"main",elgPreprocessing:"paired"};
+}
+
 export function defaultCalibrationConfig(): CalibrationConfig {
   return {
     featureModel: "elg",
@@ -159,7 +176,9 @@ export class OpenEyeTrackRuntime {
   private resultFilter=new AdaptiveGazeFilter();
   private resultRecorded=0;
   private resultRecordFailed=0;
-  private get resultDriven(){return this.options.samplingStrategy==="elg-result";}
+  private readonly automaticRecordingStrategy:boolean;
+  private get activeFrameAcquisition(){return this.automaticRecordingStrategy&&this.config?.featureModel!=="elg"?"camera":this.options.frameAcquisition??"camera";}
+  private get resultDriven(){return this.options.samplingStrategy==="elg-result"&&(!this.automaticRecordingStrategy||this.config?.featureModel==="elg");}
   private bufferLastMedia=-Infinity;
   private bufferLastPresented:number|null=null;
   private bufferStats=newBufferedFrameStats();
@@ -267,7 +286,7 @@ export class OpenEyeTrackRuntime {
       this.streamTimeout=window.setTimeout(()=>fail("Acquisition worker initialisation timed out"),10000);
     }catch(error){this.streamError=String(error);this.releaseStream();throw error;}
   }
-  getFrameBufferDiagnostics(){return {strategy:this.options.frameAcquisition??"camera",capacity:this.frameQueue.capacity,overflow:this.frameQueue.overflow,...this.bufferStats,samplingStrategy:this.options.samplingStrategy??"camera",resultRecorded:this.resultRecorded,resultRecordFailed:this.resultRecordFailed,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),resultsTruncated:this.bufferResultsTruncated,elgExecution:this.options.elgExecution??"main",elgPreprocessing:this.options.elgPreprocessing??"dual",tensorPipeline:this.hybridPipeline?{...this.tensorStats,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),capacity:1}:null,elgWorker:this.elgWorker?{...this.elgWorker.stats}:null,stream:this.options.frameAcquisition==="stream-worker"?{route:this.streamRoute,error:this.streamError,worker:this.streamSummary,contextDrops:this.streamContextDrops,contextTiming:"main-thread receipt",landmarkAgeReference:"main-thread receipt",transferCount:this.streamTransfers,transferSumMs:this.streamTransferSumMs,transferMaxMs:this.streamTransferMaxMs,sourceClock:"VideoFrame.timestamp (microseconds); mediaTimestampMs is source-relative clock, not video.currentTime",acquisitionClock:"worker read epoch, not exposure"}:null};}
+  getFrameBufferDiagnostics(){return {strategy:this.activeFrameAcquisition,capacity:this.frameQueue.capacity,overflow:this.frameQueue.overflow,...this.bufferStats,samplingStrategy:this.resultDriven?"elg-result":"camera",automaticRecordingStrategy:this.automaticRecordingStrategy,resultRecorded:this.resultRecorded,resultRecordFailed:this.resultRecordFailed,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),resultsTruncated:this.bufferResultsTruncated,elgExecution:this.options.elgExecution??"main",elgPreprocessing:this.options.elgPreprocessing??"paired",tensorPipeline:this.hybridPipeline?{...this.tensorStats,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),capacity:1}:null,elgWorker:this.elgWorker?{...this.elgWorker.stats}:null,stream:this.activeFrameAcquisition==="stream-worker"?{route:this.streamRoute,error:this.streamError,worker:this.streamSummary,contextDrops:this.streamContextDrops,contextTiming:"main-thread receipt",landmarkAgeReference:"main-thread receipt",transferCount:this.streamTransfers,transferSumMs:this.streamTransferSumMs,transferMaxMs:this.streamTransferMaxMs,sourceClock:"VideoFrame.timestamp (microseconds); mediaTimestampMs is source-relative clock, not video.currentTime",acquisitionClock:"worker read epoch, not exposure"}:null};}
   getBufferedFrameResults(){return this.bufferResults.map(r=>({...r}));}
   private startFrameBuffer(){
     if((this.options.frameAcquisition!=="buffered"&&this.options.frameAcquisition!=="stream-worker")||this.config.featureModel!=="elg")return;
@@ -386,6 +405,11 @@ export class OpenEyeTrackRuntime {
   private messages: OpenEyeTrackMessage[] = [];
 
   constructor(private readonly options: OpenEyeTrackRuntimeOptions) {
+    this.automaticRecordingStrategy=options.frameAcquisition===undefined&&options.samplingStrategy===undefined&&(options.elgExecution===undefined||options.elgExecution==="main")&&options.frameBufferOverflow!=="drop-newest";
+    const preset=this.automaticRecordingStrategy?defaultElgRecordingOptions(options.video):{};
+    // Undefined values forwarded by adapters must not overwrite the preset.
+    const supplied=Object.fromEntries(Object.entries(options).filter(([,value])=>value!==undefined)) as OpenEyeTrackRuntimeOptions;
+    this.options=options={elgPreprocessing:"paired",...preset,...supplied};
     if(options.samplingStrategy!==undefined&&!['camera','elg-result'].includes(options.samplingStrategy))throw Error('Invalid samplingStrategy');
     if(options.samplingStrategy==='elg-result'&&!['buffered','stream-worker'].includes(options.frameAcquisition??'camera'))throw Error('elg-result requires buffered or stream-worker frameAcquisition');
     if(options.frameAcquisition==='stream-worker'&&(options.samplingStrategy!=='elg-result'||(options.frameBufferOverflow??'drop-oldest')!=='drop-oldest'))throw Error('stream-worker requires elg-result and drop-oldest');
@@ -423,7 +447,7 @@ export class OpenEyeTrackRuntime {
       modelUrl: this.assets.elgModelUrl,
       ortWasmBaseUrl: this.assets.ortWasmBaseUrl
     });
-    this.elgWorker=(options.elgExecution==="worker"||options.elgExecution==="hybrid"||options.elgExecution==="hybrid-pipeline")?new ElgWorkerClient(options.assetBaseUrl!==undefined||options.assets?.baseUrl!==undefined||options.assets?.elgWorkerUrl!==undefined?this.assets.elgWorkerUrl:null,this.assets.elgModelUrl,this.assets.ortWasmBaseUrl,options.elgPreprocessing??"dual"):null;
+    this.elgWorker=(options.elgExecution==="worker"||options.elgExecution==="hybrid"||options.elgExecution==="hybrid-pipeline")?new ElgWorkerClient(options.assetBaseUrl!==undefined||options.assets?.baseUrl!==undefined||options.assets?.elgWorkerUrl!==undefined?this.assets.elgWorkerUrl:null,this.assets.elgModelUrl,this.assets.ortWasmBaseUrl,options.elgPreprocessing??"paired"):null;
     this.config = cloneConfig(options.calibrationConfig ?? defaultCalibrationConfig());
     this.sessionData = options.sessionData ?? new SessionDataManager();
     this.core = new OpenEyeTrack(options.video, {mode:this.mode,recordingProfile:this.recordingProfile});
@@ -508,6 +532,7 @@ export class OpenEyeTrackRuntime {
   close(): void { this.stop(); }
 
   setCalibrationConfig(config: CalibrationConfig): void {
+    if(this.recording&&config.featureModel!==this.config.featureModel)throw Error("Stop recording before changing the eye feature model.");
     this.config = cloneConfig(config);
     this.calibration.setConfig(this.config);
   }

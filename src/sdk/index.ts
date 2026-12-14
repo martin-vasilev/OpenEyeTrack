@@ -32,7 +32,8 @@ export function isCompatibleOpenEyeTrackApi(version: string): boolean {
 
 export {
   OpenEyeTrackRuntime,
-  defaultCalibrationConfig
+  defaultCalibrationConfig,
+  defaultElgRecordingOptions
 } from "./OpenEyeTrackRuntime";
 
 export type {
