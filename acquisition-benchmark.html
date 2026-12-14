@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>OpenEyeTrack | Independent camera acquisition benchmark</title>
+<style>
+:root{font:16px/1.5 system-ui;color:#172033;background:#f4f6f8}body{margin:0}main{max-width:960px;margin:32px auto;padding:0 20px}h1{font-size:28px;line-height:1.2}h2{font-size:20px}section{background:white;border:1px solid #dbe3e8;border-radius:12px;padding:20px;margin:18px 0}.settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}label{display:flex;flex-direction:column;gap:5px;font-weight:600}select,input,button{font:inherit;padding:9px;border:1px solid #aab6c4;border-radius:7px;background:white;color:#172033}button{cursor:pointer;font-weight:600}button.primary{background:#166534;color:white;border-color:#166534}button:disabled{opacity:.45;cursor:default}#status{font-weight:600}#preview{width:240px;max-width:100%;background:#111;border-radius:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 ui-monospace,monospace}.note{color:#475569;font-size:14px}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}.metric{background:#eef3f6;padding:12px;border-radius:8px}.metric strong{display:block;font-size:24px;font-variant-numeric:tabular-nums}a{color:#155e75}
+</style></head><body><main>
+<h1>Independent camera acquisition benchmark</h1>
+<p>OpenEyeTrack development experiment · no gaze model, calibration or image export. Compare video presentation callbacks with direct media-stream reads in a dedicated worker.</p>
+<section><div class="settings">
+<label>Acquisition backend<select id="backend"><option value="callback">Video callback (control)</option><option value="stream">Direct stream / worker</option></select></label>
+<label>Camera<select id="camera"><option value="">Browser default</option></select></label>
+<label>Requested camera frequency<select id="hz"><option value="60">60 Hz</option><option value="30">30 Hz</option></select></label>
+<label>Measurement duration<select id="duration"><option value="30">30 seconds</option><option value="60" selected>60 seconds</option></select></label>
+<label>Consumer mode<select id="consumer"><option value="discard">Acquisition only (close immediately)</option><option value="pull">Bounded buffer + pull consumer</option></select></label>
+<label>Waiting frames<select id="capacity"><option value="1">1</option><option value="3">3</option><option value="10">10</option></select></label>
+<label>Simulated processing delay<select id="service"><option value="0">0 ms</option><option value="16">16 ms</option><option value="25">25 ms</option><option value="35">35 ms</option></select></label>
+<label>Simulated main-thread load<select id="busy"><option value="0">None</option><option value="8">8 ms every 25 ms</option><option value="16">16 ms every 25 ms</option><option value="22">22 ms every 25 ms</option></select></label>
+</div><p class="note">Processing delay is asynchronous; simulated main-thread load deliberately occupies the main thread. Neither runs ELG or MediaPipe. Keep the tab visible and lighting consistent.</p>
+<div><button id="permission">Enable camera list</button> <button id="start" class="primary">Start benchmark</button> <button id="stop" disabled>Stop</button> <button id="save" disabled>Export JSON</button></div>
+<p id="status" role="status">Ready. Camera permission is requested only on your action.</p><video id="preview" autoplay muted playsinline></video>
+</section><section><h2>Results</h2><div id="metrics" class="metrics"></div><pre id="detail">No run yet.</pre></section>
+<p class="note">No webcam images are retained or transmitted. Export contains timing, counts and camera settings only. Source timestamps are not independently validated physical exposure times.</p>
+</main><script type="module" src="/src/acquisition/benchmark.mjs"></script></body></html>

@@ -98,7 +98,7 @@ try {
       tracker.setRecordingState(true); tracker.sendMessage('LABJS_RECORDING_START');
       const finished = sequence.waitFor('after:end');
       await sequence.run(); await finished;
-      tracker.sendMessage('LABJS_RECORDING_END'); tracker.stopRecording(); await tracker.drain();
+      tracker.sendMessage('LABJS_RECORDING_END'); await tracker.finishRecording(); await tracker.drain();
       const samples = tracker.getRecordingData();
       if (!samples.length) throw new Error('No gaze samples recorded');
       // Wait for lab.js to finish frame-switch timing updates before exporting.

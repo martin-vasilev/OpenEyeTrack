@@ -147,7 +147,7 @@ for (const name of ['pro-anti-saccade','provo-large-print-reading','scene-viewin
   }
   visit('root');
   assert.equal(seen.size,Object.keys(s.components).length);
-  assert.equal(s.components['5'].parameters.length,38);
+  assert.equal(s.components['5'].parameters.length,name==='provo-large-print-reading'?47:44);
   for(const [key,value,type] of [['operatingMode','normal','string'],['blinkDetection','true','boolean'],['recordingProfile','standard','string'],['compactData','true','boolean'],['timingDiagnostics','false','boolean'],['gazeDecimalPlaces','-1','number']]) {
     const p=s.components['5'].parameters.find(p=>p.name===key);
     assert.deepEqual([p?.value,p?.type],[value,type]);
@@ -650,7 +650,7 @@ try{
   empty.loadSdk=async()=>({calibrationPreparationMarkup:()=>''});
   await assert.rejects(()=>empty.preloadPreparation(),/Preparation guide is empty/);
 }finally{Object.assign(globalThis,savedPrepGlobals);}
-for(const s of [study,reading,pro,scene])assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('adapter.mjs?v=0.4.19'));
+for(const s of [study,reading,pro,scene])assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('adapter.mjs?v=0.4.20'));
 console.log('Early shared preparation preload, atomic guide mounting, camera consent ordering and retry guards passed.');
 
 assert.equal(new OpenEyeTrackLabAdapter().options.calibrationTargetProgress,'none');
@@ -697,7 +697,7 @@ assert.equal(archiveText.join(' ').split(/\s+/).length,2745);
 assert.equal(totalPages,213);
 assert.equal(yesCount,27);
 assert.equal(fullPilot.components['5'].parameters.find(p=>p.name==='breakEveryPassages').value,'11');
-assert.ok(fullPilot.components.root.messageHandlers[0].code.includes('adapter.mjs?v=0.4.19'));
+assert.ok(fullPilot.components.root.messageHandlers[0].code.includes('adapter.mjs?v=0.4.20'));
 const blockOptions={every:11,total:55,points:9,repetitions:1,maxAttempts:2};
 assert.throws(()=>new OpenEyeTrackLabAdapter({readingBreak:{...blockOptions,every:0}}),/Invalid reading break/);
 assert.equal(new OpenEyeTrackLabAdapter().readingBreakConfig,null);
@@ -848,3 +848,113 @@ assert.equal(new OpenEyeTrackLabAdapter({recordingProfile:'diagnostic'}).options
 assert.throws(()=>new OpenEyeTrackLabAdapter({operatingMode:'normal',recordingProfile:'diagnostic'}),/requires dev/);
 const modeSelection=prepareSampleExport([{timestamp:1,validationId:1,elgSequenceId:2,elgAcquisitionTimestampMs:0,elgProcessedTimestampMs:1,headX:.5,pupilLeft:.01}]);
 for(const key of ['validationId','elgSequenceId','elgAcquisitionTimestampMs','elgProcessedTimestampMs','headX','pupilLeft'])assert.ok(modeSelection.schema.columns.includes(key));
+
+assert.throws(()=>new OpenEyeTrackLabAdapter({frameBufferCapacity:0}),/capacity/i);
+assert.throws(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'invalid'}),/frameAcquisition/);
+
+assert.throws(()=>new OpenEyeTrackLabAdapter({samplingStrategy:'elg-result'}),/requires buffered/);
+assert.throws(()=>new OpenEyeTrackLabAdapter({samplingStrategy:'invalid'}),/samplingStrategy/);
+
+const {resolveCameraGateOptions,measureCameraDelivery,evaluateCameraDelivery}=await import('./adapter.mjs');
+assert.deepEqual(resolveCameraGateOptions(),{enabled:false,minFps:25,durationMs:5000});
+assert.deepEqual(resolveCameraGateOptions({cameraQualityGate:true,cameraMinFps:18,cameraCheckDurationMs:3000}),{enabled:true,minFps:18,durationMs:3000});
+for(const opts of [{cameraQualityGate:'true'},{cameraMinFps:0},{cameraCheckDurationMs:100}])assert.throws(()=>resolveCameraGateOptions(opts));
+function simulatedCamera(hz,{gapEvery=0,duplicateEvery=0,hidden=false}={}){
+ let count=0,media=0,presented=0,cancelled=new Set();
+ const doc={hidden,addEventListener(){},removeEventListener(){}};
+ return {ownerDocument:doc,requestVideoFrameCallback(cb){const id=++count;queueMicrotask(()=>{if(cancelled.has(id))return;const duplicate=duplicateEvery&&id%duplicateEvery===0;if(!duplicate)media+=1/hz;presented+=gapEvery&&id%gapEvery===0?2:1;cb(id*1000/hz,{mediaTime:media,presentedFrames:presented});});return id;},cancelVideoFrameCallback(id){cancelled.add(id);}};
+}
+const fast=await measureCameraDelivery(simulatedCamera(30),{durationMs:2000});
+const slow=await measureCameraDelivery(simulatedCamera(20),{durationMs:2000});
+assert.ok(Math.abs(fast.fps-30)<0.001);
+assert.ok(Math.abs(slow.fps-20)<0.001);
+assert.equal(evaluateCameraDelivery(fast,25),true);
+assert.equal(evaluateCameraDelivery(slow,25),false);
+const gaps=await measureCameraDelivery(simulatedCamera(30,{gapEvery:5,duplicateEvery:10}),{durationMs:2000});
+assert.ok(gaps.browserPresentedGaps>0&&gaps.duplicates>0&&gaps.fps<30);
+assert.equal((await measureCameraDelivery(simulatedCamera(30,{hidden:true}),{durationMs:2000})).reason,'tab_not_visible');
+assert.equal((await measureCameraDelivery({},{durationMs:2000})).valid,false);
+const abort=new AbortController();abort.abort();
+await assert.rejects(measureCameraDelivery(simulatedCamera(30),{durationMs:2000,signal:abort.signal}),/cancelled/);
+assert.equal(exportedMeta.cameraQualityGate.enabled,false);
+const blocked=new OpenEyeTrackLabAdapter({cameraQualityGate:true});assert.throws(()=>blocked.start(),/camera quality check/i);
+const gateParams=loadTemplate('provo-large-print-reading').components['5'].parameters;
+assert.deepEqual(gateParams.slice(-3).map(x=>[x.name,x.value,x.type]),[['cameraQualityGate','false','boolean'],['cameraMinFps','25','number'],['cameraCheckDurationMs','5000','number']]);
+console.log('Optional pre-calibration camera delivery gate: settings, 30/20 Hz, duplicates, gaps, hidden tab, unsupported browser, abort and recording block checks passed.');
+
+// Dedicated gate replaces preparation content, restores it on both success and failure,
+// and does nothing when disabled. Minimal DOM mock models moving the existing status node.
+{
+ const oldDocument=globalThis.document;
+ const element=(tag,text='')=>({tag,textContent:text,style:{cssText:''},hidden:false,children:[],parent:null,scrollTop:99,focus(){this.focused=true;},append(...nodes){for(const n of nodes){n.remove();n.parent=this;this.children.push(n);}},remove(){if(this.parent){this.parent.children=this.parent.children.filter(n=>n!==this);this.parent=null;}}});
+ globalThis.document={createElement:tag=>element(tag)};
+ try{
+  const check=new OpenEyeTrackLabAdapter({cameraQualityGate:true,cameraCheckDurationMs:2000});
+  check.runtime={};check.camera={frameRate:30};check.video=simulatedCamera(30);
+  const panel=element('div'),status=element('p'),guide=element('div'),start=element('button'),end=element('button');
+  panel.append(guide,start,end,status);
+  const promise=check.runCameraQualityGate(panel,status,[guide,start,end]);
+  assert.ok([guide,start,end].every(el=>el.hidden));
+  assert.equal(panel.scrollTop,0);
+  assert.equal(status.parent.children[0].textContent,'Camera frame-rate check');
+  await promise;
+  assert.ok(check.cameraGateAccepted);
+  assert.ok([guide,start,end].every(el=>!el.hidden));
+  assert.equal(status.parent,panel);
+  check.cameraGateAccepted=false;check.video=simulatedCamera(20);
+  const failure=check.runCameraQualityGate(panel,status,[guide,start,end]);
+  // Wait until the simulated measurement finishes and its retry/end buttons are mounted.
+  for(let i=0;i<200&&!status.parent.children.at(-1).children.length;i++)await Promise.resolve();
+  assert.ok([guide,start,end].every(el=>el.hidden));
+  const controls=status.parent.children.at(-1);
+  assert.equal(controls.children[0].textContent,'Check again');
+  assert.equal(controls.children[1].textContent,'End session');
+  assert.equal(status.textContent,'20.0 frames/s');
+  controls.children[1].onclick();
+  await assert.rejects(failure,/Participant ended/);
+  assert.ok([guide,start,end].every(el=>!el.hidden));
+  assert.equal(status.parent,panel);
+  const disabled=new OpenEyeTrackLabAdapter();
+  await disabled.runCameraQualityGate(panel,status,[guide,start,end]);
+  assert.ok([guide,start,end].every(el=>!el.hidden));
+ }finally{globalThis.document=oldDocument;}
+}
+console.log('Dedicated camera gate screen, preparation restoration and disabled path passed.');
+
+for(const template of [study,pro,reading,scene,fullPilot]){
+ const params=Object.fromEntries(template.components['5'].parameters.map(p=>[p.name,p.value]));
+ assert.equal(params.elgExecution,'main');assert.equal(params.elgPreprocessing,'paired');
+ assert.equal(params.frameAcquisition,'stream-worker');assert.equal(params.samplingStrategy,'elg-result');assert.equal(params.frameBufferCapacity,'1');assert.equal(params.frameBufferOverflow,'drop-oldest');assert.notEqual(params.cameraQualityGate,'true');assert.equal(params.operatingMode,'normal');assert.equal(params.recordingProfile,'standard');assert.equal(params.timingDiagnostics,'false');
+ const hook=template.components.root.messageHandlers.find(h=>h.message==='after:prepare').code;
+ assert.ok(hook.includes("elgExecution: calibration.elgExecution ?? 'main'"));assert.ok(hook.includes("elgPreprocessing: calibration.elgPreprocessing ?? 'paired'"));
+ assert.ok(hook.includes("frameAcquisition: calibration.frameAcquisition ?? 'stream-worker'"));
+ assert.ok(hook.includes("samplingStrategy: calibration.samplingStrategy ?? 'elg-result'"));assert.ok(hook.includes('frameBufferCapacity: calibration.frameBufferCapacity ?? 1'));
+}
+console.log('All five preview templates default to stream-worker result-driven recording, gate remains off.');
+
+assert.doesNotThrow(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',frameBufferCapacity:1}));
+assert.throws(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker'}),/stream-worker requires/);
+assert.throws(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',frameBufferOverflow:'drop-newest'}),/stream-worker requires/);
+
+assert.doesNotThrow(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',elgExecution:'worker'}));
+assert.throws(()=>new OpenEyeTrackLabAdapter({elgExecution:'worker'}),/ELG worker requires/);
+assert.throws(()=>new OpenEyeTrackLabAdapter({elgExecution:'invalid'}),/elgExecution/);
+
+assert.equal(reading.components['5'].parameters.find(p=>p.name==='elgExecution').value,'main');
+
+assert.equal(reading.components['5'].parameters.find(p=>p.name==='elgPreprocessing').value,'paired');
+assert.doesNotThrow(()=>new OpenEyeTrackLabAdapter({elgPreprocessing:'paired'}));
+assert.throws(()=>new OpenEyeTrackLabAdapter({elgPreprocessing:'bad'}),/elgPreprocessing/);
+
+assert.doesNotThrow(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',elgExecution:'hybrid'}));
+assert.throws(()=>new OpenEyeTrackLabAdapter({elgExecution:'hybrid'}),/ELG worker requires/);
+
+const {assertMatchingBuild,assertExecutionMode}=await import('./adapter.mjs');
+assert.doesNotThrow(()=>assertMatchingBuild('abc','abc'));
+assert.throws(()=>assertMatchingBuild('abc','old'),/build mismatch/);
+assert.throws(()=>assertExecutionMode({}, {elgExecution:'hybrid'}),/unavailable/);
+assert.doesNotThrow(()=>assertExecutionMode({getFrameBufferDiagnostics:()=>({elgExecution:'hybrid',strategy:'stream-worker',samplingStrategy:'elg-result'})},{elgExecution:'hybrid',frameAcquisition:'stream-worker',samplingStrategy:'elg-result'}));
+
+assert.doesNotThrow(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',elgExecution:'hybrid-pipeline',frameBufferCapacity:1}));
+assert.throws(()=>new OpenEyeTrackLabAdapter({elgExecution:'hybrid-pipeline'}),/ELG worker requires/);
+assert.throws(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',samplingStrategy:'elg-result',elgExecution:'hybrid-pipeline',frameBufferCapacity:3}),/capacity 1|Capacity 1/);

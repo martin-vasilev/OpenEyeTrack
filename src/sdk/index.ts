@@ -32,7 +32,8 @@ export function isCompatibleOpenEyeTrackApi(version: string): boolean {
 
 export {
   OpenEyeTrackRuntime,
-  defaultCalibrationConfig
+  defaultCalibrationConfig,
+  defaultElgRecordingOptions
 } from "./OpenEyeTrackRuntime";
 
 export type {
@@ -81,3 +82,10 @@ export type { BlinkEvent, BlinkObservation, BlinkState } from "../qc/EarBlinkDet
 
 export { RECORDING_SCHEMA_VERSION, STANDARD_RECORDING_FIELDS, RESEARCH_RECORDING_FIELDS } from "../core/RecordingMode";
 export type { OpenEyeTrackMode, OpenEyeTrackRecordingProfile, OpenEyeTrackRecordingOptions } from "../core/RecordingMode";
+
+export { BoundedFrameQueue } from "../features/BufferedFrames";
+export type { BufferedFrameStats } from "../features/BufferedFrames";
+
+/** Exact source revision of the SDK bundle, independent of package version. */
+declare const __OET_BUILD_ID__: string;
+export const OPEN_EYE_TRACK_BUILD_ID = __OET_BUILD_ID__;

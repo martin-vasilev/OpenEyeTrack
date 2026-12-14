@@ -6,7 +6,9 @@ export default defineConfig(({ command }) => {
   const diagnostics = resolve(__dirname, "diagnostics.html");
   const sdkTest = resolve(__dirname, "sdk-test.html");
   const input: Record<string, string> = {
-    main: resolve(__dirname, "index.html")
+    main: resolve(__dirname, "index.html"),
+    acquisitionBenchmark: resolve(__dirname, "acquisition-benchmark.html"),
+    pixelBenchmark: resolve(__dirname, "pixel-benchmark.html")
   };
 
   if (existsSync(diagnostics)) input.diagnostics = diagnostics;

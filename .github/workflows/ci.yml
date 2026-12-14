@@ -26,6 +26,14 @@ jobs:
       - name: lab.js adapter regression tests
         run: node integrations/labjs/adapter.test.mjs
 
+      - name: Independent camera acquisition tests
+        run: node scripts/acquisition-benchmark.test.mjs
+
+      - name: Pixel preprocessing benchmark tests
+        run: |
+          node scripts/pixel-benchmark.test.mjs
+          node scripts/prediction-benchmark.test.mjs
+
       - name: SDK contract smoke test
         run: npm run test:sdk
 
@@ -54,4 +62,7 @@ jobs:
         run: npm run build
 
       - name: Check Pages publication script syntax
-        run: bash -n scripts/publish-pages-sdk.sh
+        run: |
+          bash -n scripts/publish-pages-sdk.sh
+          python3 -m py_compile scripts/stamp-preview.py
+          python3 scripts/stamp-preview.test.py

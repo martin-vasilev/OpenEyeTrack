@@ -29,6 +29,7 @@ for p in [root / "adapter.mjs", *root.rglob("*.study.json")]:
     p.write_text(text)
     assert base + "sdk/" not in text and base + "integrations/labjs/" not in text, p
 PY
+  python3 "$SOURCE/scripts/stamp-preview.py" "$SOURCE" "$DEST" "$VERSION"
 elif [[ "$CHANNEL" != stable ]]; then
   echo "Unknown channel: $CHANNEL" >&2
   exit 1

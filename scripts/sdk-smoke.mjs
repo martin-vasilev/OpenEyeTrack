@@ -7,6 +7,7 @@ import {
   BLINK_SETTINGS,
   createOpenEyeTrack,
   defaultCalibrationConfig,
+  defaultElgRecordingOptions,
   targetProgressFill,
   validationTargetOrder,
   formatDotDuration,
@@ -180,3 +181,36 @@ for(const [mode,profile,n] of [["normal","research",39],["dev","extended",83]]){
 }
 profiles.setRecordingOptions("normal","standard");profiles.setBlinkObservation({eyeAspectRatioLeft:.3,eyeAspectRatioRight:.3,blink:false,blinkState:"open",blinkId:null,blinkObservationId:1,blinkObservationTimestampMs:performance.timeOrigin+1});profiles.startRecording();profiles.captureSample(1,1);const blinkSample=profiles.stopRecording()[0];if(Object.keys(blinkSample).length!==39||blinkSample.blinkState!=="open")throw Error("Blink fields or timestamp lost");
 console.log("Research, development and optional blink recording schemas passed.");
+
+const {BoundedFrameQueue}=await import("../dist-sdk/openeyetrack.es.js");
+for(const policy of ["drop-oldest","drop-newest"]){
+ const disposed=[];const q=new BoundedFrameQueue(2,policy,x=>disposed.push(x));
+ if(!q.push(1)||!q.push(2)||q.push(3)||q.size!==2)throw Error("Buffer capacity invariant");
+ const expected=policy==="drop-oldest"?[2,3]:[1,2];
+ if(q.shift()!==expected[0]||q.shift()!==expected[1]||disposed[0]!== (policy==="drop-oldest"?1:3))throw Error("Buffer policy invariant");
+ q.push(4);if(q.clear()!==1||disposed.at(-1)!==4||q.size!==0)throw Error("Buffer disposal invariant");
+}
+console.log("Bounded frame FIFO and overflow tests passed.");
+
+const resultCore=createOpenEyeTrack({});
+resultCore.setResultRecording(true);resultCore.startRecording();
+resultCore.setTrial("first");resultCore.mark("onset");
+const context=resultCore.captureResultContext();
+resultCore.setTrial("second");
+const features={elgSequenceId:1,elgAcquisitionTimestampMs:10,elgProcessedTimestampMs:20};
+resultCore.captureSample(12,13);
+if(resultCore.getSampleCount()!==0)throw Error("Camera rows leaked into result recording");
+if(!resultCore.recordElgResult(10,10,7,context,features,null,null,null,null,5))throw Error("Result not recorded");
+if(resultCore.recordElgResult(10,10,7,context,features,null,null,null,null,5))throw Error("Duplicate result recorded");
+const resultRows=resultCore.stopRecording();
+if(resultRows.length!==1||resultRows[0].trial!=="first"||resultRows[0].event!=="onset"||resultRows[0].frameId!==7||resultRows[0].landmarkAgeMs!==5)throw Error("Result source context lost");
+if(resultRows[0].timestamp!==performance.timeOrigin+10||resultRows[0].gazePublicationTimestampMs<resultRows[0].timestamp)throw Error("Result timestamp mismatch");
+console.log("Result-driven recording source context and duplicate suppression passed.");
+
+if(!portable.elgWorkerUrl.endsWith("/workers/elg-inference.worker.js"))throw Error("ELG worker asset resolution failed");
+
+// Stable defaults, with explicit feature-capability fallbacks.
+for(const [video,caps,acquisition,sampling] of [[{requestVideoFrameCallback(){}},{streamProcessor:true,videoFrame:true,worker:true},"stream-worker","elg-result"],[{requestVideoFrameCallback(){}},{streamProcessor:false,videoFrame:true,worker:true},"buffered","elg-result"],[{},{},"camera","camera"]]){
+  const p=defaultElgRecordingOptions(video,caps);if(p.frameAcquisition!==acquisition||p.samplingStrategy!==sampling||p.frameBufferCapacity!==1||p.elgExecution!=="main"||p.elgPreprocessing!=="paired"||p.frameBufferOverflow!=="drop-oldest")throw Error("Stable ELG defaults mismatch");
+}
+console.log("Stable ELG defaults and capability fallbacks passed.");
