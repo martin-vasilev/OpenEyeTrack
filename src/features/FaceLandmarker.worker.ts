@@ -1,12 +1,16 @@
 import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 
 let landmarker: FaceLandmarker | null = null;
+let activeDelegate: "CPU" | "GPU" = "CPU";
+let createLandmarker: ((delegate: "CPU" | "GPU") => Promise<FaceLandmarker>) | null = null;
+let fallbackReason: string | null = null;
 
 type WorkerRequest =
   | {
       type: "initialize";
       mediapipeWasmBaseUrl?: string;
       faceLandmarkerModelUrl?: string;
+      delegate?: "CPU" | "GPU";
     }
   | { type: "detect"; bitmap: ImageBitmap; timestampMs: number; sequenceId: number; postedAtMs: number; dispatchStartedMs: number; diagnostics?:boolean };
 
@@ -23,13 +27,14 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         new URL("../mediapipe/wasm/", self.location.href).href
       ).replace(/\/$/, "");
       const vision = await FilesetResolver.forVisionTasks(wasmPath, true);
-      landmarker = await FaceLandmarker.createFromOptions(vision, {
+      createLandmarker = (delegate) => FaceLandmarker.createFromOptions(vision, {
         baseOptions: {
           modelAssetPath:
             message.faceLandmarkerModelUrl ??
             "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
-          delegate: "CPU"
+          delegate
         },
+        ...(delegate === "GPU" ? { canvas: new OffscreenCanvas(1, 1) } : {}),
         runningMode: "VIDEO",
         numFaces: 1,
         outputFaceBlendshapes: false,
@@ -38,7 +43,16 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         minFacePresenceConfidence: 0.5,
         minTrackingConfidence: 0.5
       });
-      self.postMessage({ type: "initialized" });
+      activeDelegate = message.delegate === "GPU" ? "GPU" : "CPU";
+      fallbackReason = null;
+      try { landmarker = await createLandmarker(activeDelegate); }
+      catch (error) {
+        if (activeDelegate !== "GPU") throw error;
+        fallbackReason = String(error);
+        activeDelegate = "CPU";
+        landmarker = await createLandmarker("CPU");
+      }
+      self.postMessage({ type: "initialized", delegate: activeDelegate, fallbackReason });
       return;
     }
 
@@ -47,7 +61,17 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     const diagnostics=message.diagnostics!==false;
     const workerReceivedMs = diagnostics ? performance.now() : 0;
     const started = diagnostics ? performance.now() : 0;
-    const result = landmarker.detectForVideo(message.bitmap, message.timestampMs);
+    let result;
+    try { result = landmarker.detectForVideo(message.bitmap, message.timestampMs); }
+    catch (error) {
+      if (activeDelegate !== "GPU" || !createLandmarker) throw error;
+      fallbackReason = String(error);
+      try { landmarker.close(); } catch { /* context may be lost */ }
+      landmarker = null;
+      activeDelegate = "CPU";
+      landmarker = await createLandmarker("CPU");
+      result = landmarker.detectForVideo(message.bitmap, message.timestampMs);
+    }
     const inferenceEndedMs = diagnostics ? performance.now() : 0;
     const inferenceMs = inferenceEndedMs - started;
     message.bitmap.close();
@@ -55,6 +79,8 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 
     self.postMessage({
       type: "result",
+      delegate: activeDelegate,
+      fallbackReason,
       sequenceId: message.sequenceId,
       diagnostics,
       dispatchStartedMs: message.dispatchStartedMs,

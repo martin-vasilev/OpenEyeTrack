@@ -12,6 +12,7 @@ export interface FaceFeatureTrackerOptions {
   /** Explicit worker URL used by distributable SDK deployments. */
   workerUrl?: string;
   diagnostics?: boolean;
+  delegate?: "CPU" | "GPU";
 }
 
 interface CachedFaceResult {
@@ -22,9 +23,11 @@ interface CachedFaceResult {
 }
 
 type WorkerResponse =
-  | { type: "initialized" }
+  | { type: "initialized"; delegate?: "CPU" | "GPU"; fallbackReason?: string | null }
   | {
       type: "result";
+      delegate?: "CPU" | "GPU";
+      fallbackReason?: string | null;
       sequenceId: number;
       dispatchStartedMs: number;
       postedAtMs: number;
@@ -54,6 +57,9 @@ export class FaceFeatureTracker {
   private sequenceId = 0;
   private bitmapReadyBySequence = new Map<number, number>();
 
+  private activeDelegate: "CPU" | "GPU" | null = null;
+  private fallbackReason: string | null = null;
+  getDelegateDiagnostics(){ return {requested: this.options.delegate ?? "CPU", active: this.activeDelegate, fallbackReason: this.fallbackReason}; }
   private diagnostics:boolean;
   constructor(private readonly options: FaceFeatureTrackerOptions = {}) {this.diagnostics=options.diagnostics??true;}
   setDiagnosticsEnabled(enabled:boolean):void{this.diagnostics=enabled;this.bitmapReadyBySequence.clear();resetMediaPipeDiagnostics();}
@@ -84,6 +90,10 @@ export class FaceFeatureTracker {
     });
     this.worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
       const message = event.data;
+      if (message.type === "initialized" || message.type === "result") {
+        this.activeDelegate = message.delegate ?? "CPU";
+        this.fallbackReason = message.fallbackReason ?? null;
+      }
       if (message.type === "initialized") {
         this.initialized = true;
         this.resolveInitialize?.();
@@ -153,6 +163,7 @@ export class FaceFeatureTracker {
     this.worker.postMessage({
       type: "initialize",
       mediapipeWasmBaseUrl: this.options.mediapipeWasmBaseUrl,
+      delegate: this.options.delegate ?? "CPU",
       faceLandmarkerModelUrl: this.options.faceLandmarkerModelUrl
     });
     return this.initializePromise;
@@ -191,6 +202,7 @@ export class FaceFeatureTracker {
   getLastInferenceMs(): number | null { return this.lastInferenceMs; }
 
   close(): void {
+    this.activeDelegate = null; this.fallbackReason = null;
     this.worker?.terminate();
     this.worker = null; this.initialized = false; this.initializePromise = null;
     this.resolveInitialize = null; this.rejectInitialize = null; this.latestResult = null;
