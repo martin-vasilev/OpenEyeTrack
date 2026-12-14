@@ -76,6 +76,7 @@ export interface OpenEyeTrackRuntimeOptions extends OpenEyeTrackRecordingOptions
   /** Experimental recording-only buffered acquisition; camera is the legacy default. */
   frameAcquisition?: "camera" | "buffered" | "stream-worker";
   /** Experimental recording-only ELG worker; requires stream-worker acquisition. */
+  mediaPipeDelegate?: "CPU" | "GPU";
   elgExecution?: "main" | "worker" | "hybrid" | "hybrid-pipeline";
   elgPreprocessing?: "dual" | "paired";
   samplingStrategy?: "camera" | "elg-result";
@@ -286,7 +287,7 @@ export class OpenEyeTrackRuntime {
       this.streamTimeout=window.setTimeout(()=>fail("Acquisition worker initialisation timed out"),10000);
     }catch(error){this.streamError=String(error);this.releaseStream();throw error;}
   }
-  getFrameBufferDiagnostics(){return {strategy:this.activeFrameAcquisition,capacity:this.frameQueue.capacity,overflow:this.frameQueue.overflow,...this.bufferStats,samplingStrategy:this.resultDriven?"elg-result":"camera",automaticRecordingStrategy:this.automaticRecordingStrategy,resultRecorded:this.resultRecorded,resultRecordFailed:this.resultRecordFailed,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),resultsTruncated:this.bufferResultsTruncated,elgExecution:this.options.elgExecution??"main",elgPreprocessing:this.options.elgPreprocessing??"paired",tensorPipeline:this.hybridPipeline?{...this.tensorStats,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),capacity:1}:null,elgWorker:this.elgWorker?{...this.elgWorker.stats}:null,stream:this.activeFrameAcquisition==="stream-worker"?{route:this.streamRoute,error:this.streamError,worker:this.streamSummary,contextDrops:this.streamContextDrops,contextTiming:"main-thread receipt",landmarkAgeReference:"main-thread receipt",transferCount:this.streamTransfers,transferSumMs:this.streamTransferSumMs,transferMaxMs:this.streamTransferMaxMs,sourceClock:"VideoFrame.timestamp (microseconds); mediaTimestampMs is source-relative clock, not video.currentTime",acquisitionClock:"worker read epoch, not exposure"}:null};}
+  getFrameBufferDiagnostics(){return {mediaPipe:this.faceTracker.getDelegateDiagnostics(),strategy:this.activeFrameAcquisition,capacity:this.frameQueue.capacity,overflow:this.frameQueue.overflow,...this.bufferStats,samplingStrategy:this.resultDriven?"elg-result":"camera",automaticRecordingStrategy:this.automaticRecordingStrategy,resultRecorded:this.resultRecorded,resultRecordFailed:this.resultRecordFailed,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),resultsTruncated:this.bufferResultsTruncated,elgExecution:this.options.elgExecution??"main",elgPreprocessing:this.options.elgPreprocessing??"paired",tensorPipeline:this.hybridPipeline?{...this.tensorStats,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),capacity:1}:null,elgWorker:this.elgWorker?{...this.elgWorker.stats}:null,stream:this.activeFrameAcquisition==="stream-worker"?{route:this.streamRoute,error:this.streamError,worker:this.streamSummary,contextDrops:this.streamContextDrops,contextTiming:"main-thread receipt",landmarkAgeReference:"main-thread receipt",transferCount:this.streamTransfers,transferSumMs:this.streamTransferSumMs,transferMaxMs:this.streamTransferMaxMs,sourceClock:"VideoFrame.timestamp (microseconds); mediaTimestampMs is source-relative clock, not video.currentTime",acquisitionClock:"worker read epoch, not exposure"}:null};}
   getBufferedFrameResults(){return this.bufferResults.map(r=>({...r}));}
   private startFrameBuffer(){
     if((this.options.frameAcquisition!=="buffered"&&this.options.frameAcquisition!=="stream-worker")||this.config.featureModel!=="elg")return;
@@ -430,7 +431,9 @@ export class OpenEyeTrackRuntime {
       options.assetBaseUrl !== undefined ||
       assetConfig.baseUrl !== undefined ||
       assetConfig.faceLandmarkerWorkerUrl !== undefined;
+    if (options.mediaPipeDelegate !== undefined && !["CPU", "GPU"].includes(options.mediaPipeDelegate)) throw Error("Invalid mediaPipeDelegate");
     this.faceTracker = new FaceFeatureTracker({
+      delegate: options.mediaPipeDelegate ?? "CPU",
       diagnostics: this.mode === "dev",
       mediapipeWasmBaseUrl: this.assets.mediapipeWasmBaseUrl,
       faceLandmarkerModelUrl: this.assets.faceLandmarkerModelUrl,
