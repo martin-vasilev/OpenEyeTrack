@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OpenEyeTrack MediaPipe backend test</title>
+<style>body{font:16px system-ui;max-width:760px;margin:32px auto;padding:0 16px}video{width:320px;max-width:100%;display:block;margin:16px 0}button,select{font:inherit;padding:8px}pre{white-space:pre-wrap;background:#eee;color:#111;padding:16px}</style>
+<h1>MediaPipe backend test</h1><p>Runs the exact revision-pinned OpenEyeTrack face worker without ELG, calibration or lab.js. Camera frames are processed locally. Test CPU and GPU separately for 15 seconds each.</p>
+<label>Requested backend <select id="backend"><option>GPU</option><option>CPU</option></select></label> <button id="start">Start 15-second test</button> <button id="stop" disabled>Stop</button> <button id="save" disabled>Save result</button>
+<video id="video" autoplay muted playsinline></video><pre id="output">Ready.</pre>
+<script type="module">
+const el=id=>document.getElementById(id), video=el('video'), output=el('output');
+let worker,stream,timer,runId=0,report,resolvePending,rejectPending,deadline;
+function show(){output.textContent=JSON.stringify(report,null,2)}
+function finish(error){runId++;clearTimeout(timer);clearTimeout(deadline);worker?.terminate();worker=null;stream?.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;rejectPending?.(new Error('Stopped'));resolvePending=null;rejectPending=null;el('start').disabled=false;el('stop').disabled=true;if(report){if(error)report.error=String(error);report.finishedAt=new Date().toISOString();show();el('save').disabled=false}}
+function request(message,transfer=[]){return new Promise((resolve,reject)=>{resolvePending=resolve;rejectPending=reject;deadline=setTimeout(()=>reject(new Error('Worker response timeout')),20000);worker.postMessage(message,transfer)})}
+el('stop').onclick=()=>finish();
+el('save').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='oet-mediapipe-'+report.requested+'-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+el('start').onclick=async()=>{
+ const id=++runId;el('start').disabled=true;el('stop').disabled=false;el('save').disabled=true;
+ report={requested:el('backend').value,active:null,fallbackReason:null,buildId:null,frames:0,faceFrames:0,meanInferenceMs:null,meanRoundTripMs:null,elapsedSeconds:0};show();
+ try{
+  const response=await fetch('./integrations/labjs/build.json?test='+Date.now(),{cache:'no-store'});if(!response.ok)throw Error('Dev build manifest unavailable');const build=await response.json();
+  if(!/^[0-9a-f]{40}$/.test(build.buildId))throw Error('Invalid build ID');
+  const base=new URL(build.sdkBase);if(base.origin!==location.origin||!base.pathname.endsWith('/builds/'+build.buildId+'/'))throw Error('Unexpected SDK path');
+  if(id!==runId)return;report.buildId=build.buildId;worker=new Worker(new URL('workers/face-landmarker.worker.js',base),{type:'module'});
+  worker.onmessage=e=>{clearTimeout(deadline);const m=e.data;if(m.type==='error')rejectPending?.(new Error(m.message));else resolvePending?.(m);resolvePending=null;rejectPending=null};
+  worker.onerror=e=>rejectPending?.(new Error(e.message||'Worker failed'));
+  const shared=new URL('../../',base);
+  const init=await request({type:'initialize',delegate:report.requested,mediapipeWasmBaseUrl:new URL('mediapipe/wasm/',shared).href,faceLandmarkerModelUrl:new URL('models/face_landmarker.task',shared).href});
+  if(!['CPU','GPU'].includes(init.delegate))throw Error('This worker does not support backend diagnostics; GPU build not deployed');
+  report.active=init.delegate;report.fallbackReason=init.fallbackReason;show();
+  const camera=await navigator.mediaDevices.getUserMedia({video:{frameRate:{ideal:60},width:{ideal:640},height:{ideal:480}},audio:false});if(id!==runId){camera.getTracks().forEach(t=>t.stop());return}stream=camera;video.srcObject=stream;await video.play();
+  report.cameraSettings=stream.getVideoTracks()[0].getSettings();const start=performance.now();let inference=0,roundTrip=0,lastVideo=-1;
+  while(id===runId&&performance.now()-start<15000){
+   if(video.readyState<2||video.currentTime===lastVideo){await new Promise(r=>setTimeout(r,8));continue}
+   lastVideo=video.currentTime;const t=performance.now(),bitmap=await createImageBitmap(video);if(id!==runId){bitmap.close();return}
+   const m=await request({type:'detect',bitmap,timestampMs:t,sequenceId:report.frames+1,postedAtMs:performance.now(),dispatchStartedMs:t,diagnostics:true},[bitmap]);
+   if(id!==runId)return;report.frames++;report.faceFrames+=Number(m.faceLandmarks?.length===1);report.active=m.delegate;report.fallbackReason=m.fallbackReason;inference+=m.inferenceMs;roundTrip+=performance.now()-t;report.meanInferenceMs=inference/report.frames;report.meanRoundTripMs=roundTrip/report.frames;report.elapsedSeconds=(performance.now()-start)/1000;report.processedHz=report.frames/report.elapsedSeconds;show();
+  }if(id===runId)finish();
+ }catch(e){if(id===runId)finish(e)}
+};
+</script></html>
