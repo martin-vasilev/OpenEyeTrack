@@ -2,7 +2,7 @@ import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
 
 let landmarker: FaceLandmarker | null = null;
 let activeDelegate: "CPU" | "GPU" = "CPU";
-let createLandmarker: ((delegate | "GPU") => Promise<FaceLandmarker>) | null = null;
+let createLandmarker: ((delegate: "CPU" | "GPU") => Promise<FaceLandmarker>) | null = null;
 let fallbackReason: string | null = null;
 
 type WorkerRequest =
@@ -32,7 +32,7 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
           modelAssetPath:
             message.faceLandmarkerModelUrl ??
             "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
-          delegate: "CPU"
+          delegate
         },
         ...(delegate === "GPU" ? { canvas: new OffscreenCanvas(1, 1) } : {}),
         runningMode: "VIDEO",
