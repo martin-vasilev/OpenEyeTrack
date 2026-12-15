@@ -473,6 +473,7 @@ export class OpenEyeTrackLabAdapter {
     this.cameraGate=resolveCameraGateOptions(this.options);
     this.cameraGateAttempts=[];this.cameraGateAccepted=false;this.cameraGateRuntime=null;this.cameraGateAbort=null;
     if(!['dual','paired'].includes(this.options.elgPreprocessing??'paired'))throw Error('Invalid elgPreprocessing');
+    if(!['legacy','gam','polynomial','full_quadratic','linear'].includes(this.options.gazeModel??'legacy'))throw Error('Invalid gazeModel');
     if(!['CPU','GPU'].includes(this.options.mediaPipeDelegate??'CPU'))throw Error('Invalid mediaPipeDelegate');
     if(!['main','worker','hybrid','hybrid-pipeline'].includes(this.options.elgExecution??'main'))throw Error('Invalid elgExecution');
     if(['worker','hybrid','hybrid-pipeline'].includes(this.options.elgExecution)&&(this.options.frameAcquisition!=='stream-worker'||this.options.samplingStrategy!=='elg-result'))throw Error('ELG worker requires stream-worker and elg-result');
@@ -715,6 +716,8 @@ export class OpenEyeTrackLabAdapter {
           overlay.remove();
           config = this.sdk.defaultCalibrationConfig();
           Object.assign(config,{points,repetitions});
+          const model=this.options.gazeModel??'legacy';
+          if(model!=='legacy')config.model={...config.model,type:model,headPoseMode:'position_orientation',ridge:model==='gam'?.1:.05,splineKnots:5};
           config.target={...config.target,progressMode:this.options.calibrationTargetProgress};
           before = geometry();
           if(this.options.requireFullscreen && document.fullscreenElement!==document.documentElement) throw new Error('Fullscreen was exited before calibration');
