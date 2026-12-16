@@ -1310,6 +1310,7 @@ export class OpenEyeTrackLabAdapter {
           try {
             await this.setup();
             this.start();
+            await this.runtime.waitForRecordingReady();
             await component.end('eye-tracking setup complete');
           } catch (error) {
             // Do not advance the setup screen or leave the camera running.
@@ -1413,3 +1414,4 @@ export class OpenEyeTrackLabAdapter {
     window.removeEventListener('pagehide',this.pagehide);
   }
 }
+
