@@ -181,7 +181,8 @@ export class OpenEyeTrackRuntime {
   private modelTiming={count:0,sumMs:0,maxMs:0};
   private resultRecordFailed=0;
   private readonly automaticRecordingStrategy:boolean;
-  private get activeFrameAcquisition(){return this.automaticRecordingStrategy&&this.config?.featureModel!=="elg"?"camera":this.options.frameAcquisition??"camera";}
+  private acquisitionFallback=false;
+  private get activeFrameAcquisition(){if(this.acquisitionFallback)return "buffered";return this.automaticRecordingStrategy&&this.config?.featureModel!=="elg"?"camera":this.options.frameAcquisition??"camera";}
   private get resultDriven(){return this.options.samplingStrategy==="elg-result"&&(!this.automaticRecordingStrategy||this.config?.featureModel==="elg");}
   private bufferLastMedia=-Infinity;
   private bufferLastPresented:number|null=null;
@@ -220,6 +221,19 @@ export class OpenEyeTrackRuntime {
     if(this.streamTimeout!==null)clearTimeout(this.streamTimeout);
     this.streamTimeout=window.setTimeout(()=>{this.streamError??="Acquisition worker stop timed out";this.releaseStream();},5000);
   }
+  private recoverStreamStartup(generation:number,message:string){
+    this.streamError=message;
+    console.error("[OpenEyeTrack] stream acquisition:",message);
+    this.releaseStream();
+    // Keep the calibrated model and result-driven recording. Only switch before
+    // any stream frame has been delivered, so source clocks never mix.
+    if(!this.bufferEnabled||this.bufferFinishing||generation!==this.bufferGeneration||this.bufferStats.callbacks!==0)return;
+    if((this.options.elgExecution??"main")!=="main"||typeof this.options.video.requestVideoFrameCallback!=="function")return;
+    this.acquisitionFallback=true;
+    this.bufferLastMedia=-Infinity;this.bufferLastPresented=null;
+    console.warn("[OpenEyeTrack] falling back to buffered video frame acquisition");
+    this.startCallbackBuffer(generation);
+  }
   private startStream(generation:number){
     const track=(this.options.video.srcObject as MediaStream|null)?.getVideoTracks()[0];
     if(!track)throw Error("No camera track for stream-worker");
@@ -233,19 +247,22 @@ export class OpenEyeTrackRuntime {
     }else worker=new Worker(new URL("../acquisition/stream-acquisition.worker.mjs",import.meta.url),{type:"module"});
     this.streamWorker=worker;
     this.streamDone=new Promise<void>(resolve=>{this.streamResolve=resolve;});
-    const fail=(message:string)=>{this.streamError=message;console.error("[OpenEyeTrack] stream acquisition:",message);this.haltStream();};
-    worker.onerror=e=>{this.streamError=e.message||"Acquisition worker failed";this.releaseStream();};
+    const fail=(message:string)=>{if(this.streamWorker===worker)this.recoverStreamStartup(generation,message);};
+    worker.onerror=e=>fail(e.message||"Acquisition worker failed");
     worker.onmessage=({data:m})=>{
-      if(m.type==="finished"){this.streamSummary=m.stats;this.releaseStream();return;}
+      if(this.streamWorker!==worker){if(m.type==="frame")m.frame.close();return;}
+      if(m.type==="finished"){this.streamSummary=m.stats;if(this.bufferStats.callbacks===0&&!this.bufferFinishing&&this.bufferEnabled)fail("Acquisition worker finished before delivering a frame");else this.releaseStream();return;}
       if(m.type==="error"){fail(String(m.message));return;}
       if(m.type==="ready"){
-        if(this.streamTimeout!==null)clearTimeout(this.streamTimeout);this.streamTimeout=null;
+        if(this.streamTimeout!==null)clearTimeout(this.streamTimeout);
+        this.streamTimeout=window.setTimeout(()=>fail("Acquisition worker delivered no frames"),5000);
         if(this.bufferEnabled&&!this.bufferFinishing&&generation===this.bufferGeneration)worker.postMessage({type:"pull"});
         return;
       }
       if(m.type!=="frame")return;
       const frame=m.frame as VideoFrame;
       if(!this.bufferEnabled||this.bufferFinishing||generation!==this.bufferGeneration){frame.close();this.bufferStats.cancelled++;return;}
+      if(this.streamTimeout!==null)clearTimeout(this.streamTimeout);this.streamTimeout=null;
       const acquired=m.readEpochMs-performance.timeOrigin, received=performance.now(),s=this.bufferStats;
       const transfer=Math.max(0,performance.timeOrigin+received-m.workerSendEpochMs);
       this.streamTransfers++;this.streamTransferSumMs+=transfer;this.streamTransferMaxMs=Math.max(this.streamTransferMaxMs,transfer);
@@ -288,20 +305,25 @@ export class OpenEyeTrackRuntime {
       if(Processor){this.streamRoute="window-processor / transferred readable / worker reader";const stream=new Processor({track:this.streamTrack,maxBufferSize:1}).readable;worker.postMessage({...config,stream},[stream]);}
       else{this.streamRoute="worker-processor / transferred track";worker.postMessage({...config,track:this.streamTrack},[this.streamTrack as unknown as Transferable]);}
       this.streamTimeout=window.setTimeout(()=>fail("Acquisition worker initialisation timed out"),10000);
-    }catch(error){this.streamError=String(error);this.releaseStream();throw error;}
+    }catch(error){this.releaseStream();throw error;}
   }
-  getFrameBufferDiagnostics(){return {modelTiming:{...this.modelTiming,meanMs:this.modelTiming.count?this.modelTiming.sumMs/this.modelTiming.count:null},mediaPipe:this.faceTracker.getDelegateDiagnostics(),strategy:this.activeFrameAcquisition,capacity:this.frameQueue.capacity,overflow:this.frameQueue.overflow,...this.bufferStats,samplingStrategy:this.resultDriven?"elg-result":"camera",automaticRecordingStrategy:this.automaticRecordingStrategy,resultRecorded:this.resultRecorded,resultRecordFailed:this.resultRecordFailed,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),resultsTruncated:this.bufferResultsTruncated,elgExecution:this.options.elgExecution??"main",elgPreprocessing:this.options.elgPreprocessing??"paired",tensorPipeline:this.hybridPipeline?{...this.tensorStats,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),capacity:1}:null,elgWorker:this.elgWorker?{...this.elgWorker.stats}:null,stream:this.activeFrameAcquisition==="stream-worker"?{route:this.streamRoute,error:this.streamError,worker:this.streamSummary,contextDrops:this.streamContextDrops,contextTiming:"main-thread receipt",landmarkAgeReference:"main-thread receipt",transferCount:this.streamTransfers,transferSumMs:this.streamTransferSumMs,transferMaxMs:this.streamTransferMaxMs,sourceClock:"VideoFrame.timestamp (microseconds); mediaTimestampMs is source-relative clock, not video.currentTime",acquisitionClock:"worker read epoch, not exposure"}:null};}
+  getFrameBufferDiagnostics(){return {modelTiming:{...this.modelTiming,meanMs:this.modelTiming.count?this.modelTiming.sumMs/this.modelTiming.count:null},mediaPipe:this.faceTracker.getDelegateDiagnostics(),strategy:this.activeFrameAcquisition,requestedStrategy:this.options.frameAcquisition??"camera",acquisitionFallback:this.acquisitionFallback,capacity:this.frameQueue.capacity,overflow:this.frameQueue.overflow,...this.bufferStats,samplingStrategy:this.resultDriven?"elg-result":"camera",automaticRecordingStrategy:this.automaticRecordingStrategy,resultRecorded:this.resultRecorded,resultRecordFailed:this.resultRecordFailed,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),resultsTruncated:this.bufferResultsTruncated,elgExecution:this.options.elgExecution??"main",elgPreprocessing:this.options.elgPreprocessing??"paired",tensorPipeline:this.hybridPipeline?{...this.tensorStats,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),capacity:1}:null,elgWorker:this.elgWorker?{...this.elgWorker.stats}:null,stream:this.options.frameAcquisition==="stream-worker"?{route:this.streamRoute,error:this.streamError,worker:this.streamSummary,contextDrops:this.streamContextDrops,contextTiming:"main-thread receipt",landmarkAgeReference:"main-thread receipt",transferCount:this.streamTransfers,transferSumMs:this.streamTransferSumMs,transferMaxMs:this.streamTransferMaxMs,sourceClock:"VideoFrame.timestamp (microseconds); mediaTimestampMs is source-relative clock, not video.currentTime",acquisitionClock:"worker read epoch, not exposure"}:null};}
   getBufferedFrameResults(){return this.bufferResults.map(r=>({...r}));}
   private startFrameBuffer(){
     if((this.options.frameAcquisition!=="buffered"&&this.options.frameAcquisition!=="stream-worker")||this.config.featureModel!=="elg")return;
     if(this.bufferBusy)throw Error("Wait for prior buffered inference to drain before recording again");
     this.elgWorker?.resetStats();this.tensorStats={prepared:0,prepareRejected:0,prepareFailed:0,replaced:0,dispatched:0,cancelled:0,maxWaiting:0,preprocessSumMs:0,preprocessMaxMs:0,waitSumMs:0,waitMaxMs:0};this.bufferStats=newBufferedFrameStats();this.bufferResults=[];this.resultRecorded=0;this.resultRecordFailed=0;this.modelTiming={count:0,sumMs:0,maxMs:0};this.resultFilter.reset();this.bufferFinishing=false;this.bufferResultsTruncated=false;
+    this.acquisitionFallback=false;
     this.bufferLastMedia=-Infinity;this.bufferLastPresented=null;this.bufferEnabled=true;
     const generation=++this.bufferGeneration;
     if(this.options.frameAcquisition==="stream-worker"){
       this.streamSummary=null;this.streamError=null;this.streamRoute=null;this.streamContextDrops=0;this.streamTransfers=0;this.streamTransferSumMs=0;this.streamTransferMaxMs=0;this.streamContextBoundary=performance.now();
-      this.startStream(generation);return;
+      try{this.startStream(generation);}catch(error){this.recoverStreamStartup(generation,String(error));if(!this.acquisitionFallback)throw error;}
+      return;
     }
+    this.startCallbackBuffer(generation);
+  }
+  private startCallbackBuffer(generation:number){
     const capture=(now:number,metadata:VideoFrameCallbackMetadata)=>{
       if(!this.bufferEnabled||this.bufferFinishing||generation!==this.bufferGeneration)return;
       this.bufferCallback=this.options.video.requestVideoFrameCallback(capture);
@@ -379,7 +401,7 @@ export class OpenEyeTrackRuntime {
         }else releaseSource();
         this.bufferBusy=false;this.bufferPending=null;
         if(this.hybridPipeline){this.scheduleBufferConsumer();}
-        else if(this.options.frameAcquisition==="stream-worker"){if(this.streamWorker&&this.bufferEnabled&&!this.bufferFinishing&&generation===this.bufferGeneration)this.streamWorker.postMessage({type:"pull"});}
+        else if(this.activeFrameAcquisition==="stream-worker"){if(this.streamWorker&&this.bufferEnabled&&!this.bufferFinishing&&generation===this.bufferGeneration)this.streamWorker.postMessage({type:"pull"});}
         else this.scheduleBufferConsumer();
       }
     };
@@ -745,11 +767,22 @@ export class OpenEyeTrackRuntime {
     try{this.startFrameBuffer();}catch(error){this.stopRecording();throw error;}
   }
 
+  /** Wait for newly recorded, finite gaze rather than camera delivery alone. */
+  async waitForRecordingReady(timeoutMs=20000):Promise<void>{
+    const deadline=performance.now()+timeoutMs;
+    while(this.recording&&performance.now()<deadline){
+      const sample=this.core.getLastSample();
+      if(this.core.getSampleCount()>=3&&sample&&Number.isFinite(sample.gazeX)&&Number.isFinite(sample.gazeY))return;
+      await new Promise<void>(resolve=>setTimeout(resolve,50));
+    }
+    throw Error("No valid gaze samples recorded after setup"+(this.streamError?": "+this.streamError:""));
+  }
+
   /** Stop accepting frames, then finish all retained frames before closing the recording. */
   async finishRecording():Promise<EyeTrackingSample[]>{
     if(this.resultDriven&&this.bufferEnabled){
       this.bufferFinishing=true;
-      if(this.options.frameAcquisition==="stream-worker"){this.haltStream();await this.streamDone;}
+      if(this.activeFrameAcquisition==="stream-worker"){this.haltStream();await this.streamDone;}
       if(this.bufferCallback!==null){this.options.video.cancelVideoFrameCallback(this.bufferCallback);this.bufferCallback=null;}
       while(this.bufferBusy||this.frameQueue.size){
         if(this.bufferPending)await this.bufferPending;
@@ -1030,3 +1063,4 @@ function cloneConfig(config: CalibrationConfig): CalibrationConfig {
     smoothPursuit: config.smoothPursuit ? { ...config.smoothPursuit } : undefined
   };
 }
+
