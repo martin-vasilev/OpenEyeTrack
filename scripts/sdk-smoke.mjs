@@ -214,3 +214,27 @@ for(const [video,caps,acquisition,sampling] of [[{requestVideoFrameCallback(){}}
   const p=defaultElgRecordingOptions(video,caps);if(p.frameAcquisition!==acquisition||p.samplingStrategy!==sampling||p.frameBufferCapacity!==1||p.elgExecution!=="main"||p.elgPreprocessing!=="paired"||p.frameBufferOverflow!=="drop-oldest")throw Error("Stable ELG defaults mismatch");
 }
 console.log("Stable ELG defaults and capability fallbacks passed.");
+
+
+// The recording startup recovery uses the existing result-driven callback path,
+// without changing model, source clocks after first frame, or worker-only modes.
+const prototype=OpenEyeTrackRuntime.prototype;
+const recoveryStub=(execution="main",callbacks=0)=>Object.assign(Object.create(prototype),{
+  options:{frameAcquisition:"stream-worker",elgExecution:execution,video:{requestVideoFrameCallback(){}}},
+  bufferEnabled:true,bufferFinishing:false,bufferGeneration:1,bufferStats:{callbacks},
+  acquisitionFallback:false,releaseStream(){this.released=true;},
+  startCallbackBuffer(generation){this.callbackGeneration=generation;}
+});
+const recover=recoveryStub();
+recover.recoverStreamStartup(1,"timeout");
+if(!recover.released||!recover.acquisitionFallback||recover.activeFrameAcquisition!=="buffered"||recover.callbackGeneration!==1||recover.streamError!=="timeout")throw Error("Stream timeout recovery failed");
+for(const stub of [recoveryStub("worker"),recoveryStub("main",1)]){
+  stub.recoverStreamStartup(1,"timeout");
+  if(stub.acquisitionFallback||stub.callbackGeneration!==undefined)throw Error("Unsafe stream fallback");
+}
+const ready=Object.assign(Object.create(prototype),{recording:true,core:{getSampleCount:()=>3,getLastSample:()=>({gazeX:10,gazeY:20})}});
+await ready.waitForRecordingReady(100);
+const empty=Object.assign(Object.create(prototype),{recording:true,core:{getSampleCount:()=>0,getLastSample:()=>null}});
+let rejected=false;try{await empty.waitForRecordingReady(1);}catch{rejected=true;}
+if(!rejected)throw Error("Empty recording incorrectly passed readiness");
+console.log("Recording startup recovery and readiness checks passed.");
