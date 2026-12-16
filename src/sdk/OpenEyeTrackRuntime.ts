@@ -194,6 +194,9 @@ export class OpenEyeTrackRuntime {
   private bufferResults:Array<{frameId:number;mediaTimestampMs:number;acquisitionTimestampMs:number;processedTimestampMs:number;elgSequenceId:number;queueWaitMs:number}>=[];
   private bufferResultsTruncated=false;
   private streamWorker:Worker|null=null;
+  private streamWarm:{worker:Worker;blob:string|null;createdMs:number;bootedMs:number|null;workerProcessor:boolean|null;error:string|null}|null=null;
+  private streamStartup={prewarmed:false,prewarmError:null as string|null,createdMs:null as number|null,bootedMs:null as number|null,workerProcessor:null as boolean|null,startPostedMs:null as number|null,startReceivedMs:null as number|null,readyMs:null as number|null,firstFrameMs:null as number|null,stage:"idle"};
+
   private streamTrack:MediaStreamTrack|null=null;
   private streamBlob:string|null=null;
   private streamDone:Promise<void>|null=null;
@@ -217,6 +220,7 @@ export class OpenEyeTrackRuntime {
   }
   private haltStream(){
     if(!this.streamWorker)return;
+    if(this.streamStartup.startPostedMs===null){this.releaseStream();return;}
     this.streamWorker.postMessage({type:"stop"});
     if(this.streamTimeout!==null)clearTimeout(this.streamTimeout);
     this.streamTimeout=window.setTimeout(()=>{this.streamError??="Acquisition worker stop timed out";this.releaseStream();},5000);
@@ -234,28 +238,89 @@ export class OpenEyeTrackRuntime {
     console.warn("[OpenEyeTrack] falling back to buffered video frame acquisition");
     this.startCallbackBuffer(generation);
   }
+  private createStreamWorker(){
+    const url=new URL(this.assets.streamAcquisitionWorkerUrl);
+    const packaged=this.options.assetBaseUrl!==undefined||this.options.assets?.baseUrl!==undefined||this.options.assets?.streamAcquisitionWorkerUrl!==undefined;
+    let worker:Worker,blob:string|null=null;
+    try{
+      if(packaged){
+        let entry=url.href;
+        if(url.origin!==location.origin){blob=URL.createObjectURL(new Blob(["import "+JSON.stringify(entry)+";"],{type:"text/javascript"}));entry=blob;}
+        worker=new Worker(entry,{type:"module"});
+      }else worker=new Worker(new URL("../acquisition/stream-acquisition.worker.mjs",import.meta.url),{type:"module"});
+    }catch(error){if(blob)URL.revokeObjectURL(blob);throw error;}
+    return {worker,blob,createdMs:performance.now(),bootedMs:null as number|null,workerProcessor:null as boolean|null,error:null as string|null};
+  }
+  private disposeWarmStream(){
+    const warm=this.streamWarm;this.streamWarm=null;
+    if(warm){warm.worker.terminate();if(warm.blob)URL.revokeObjectURL(warm.blob);}
+  }
+  private warmStreamWorker(){
+    if(this.options.frameAcquisition!=="stream-worker"||this.recording||this.streamWarm)return;
+    // Load the packaged module graph during feature preparation; do not clone,
+    // transfer or read the camera track until recording actually begins.
+    try{
+      const warm=this.createStreamWorker();this.streamWarm=warm;
+      warm.worker.onmessage=({data:m})=>{
+        if(m.type==="booted"){warm.bootedMs=performance.now();warm.workerProcessor=!!m.workerProcessor;}
+      };
+      warm.worker.onerror=e=>{warm.error=e.message||"Acquisition worker failed during preload";};
+      warm.worker.onmessageerror=()=>{warm.error="Acquisition worker preload message could not be deserialised";};
+    }catch(error){this.streamStartup.prewarmError=String(error);console.warn("[OpenEyeTrack] stream preload failed",error);}
+  }
   private startStream(generation:number){
     const track=(this.options.video.srcObject as MediaStream|null)?.getVideoTracks()[0];
     if(!track)throw Error("No camera track for stream-worker");
-    const url=new URL(this.assets.streamAcquisitionWorkerUrl);
-    const packaged=this.options.assetBaseUrl!==undefined||this.options.assets?.baseUrl!==undefined||this.options.assets?.streamAcquisitionWorkerUrl!==undefined;
-    let worker:Worker;
-    if(packaged){
-      let entry=url.href;
-      if(url.origin!==location.origin){this.streamBlob=URL.createObjectURL(new Blob(["import "+JSON.stringify(entry)+";"],{type:"text/javascript"}));entry=this.streamBlob;}
-      worker=new Worker(entry,{type:"module"});
-    }else worker=new Worker(new URL("../acquisition/stream-acquisition.worker.mjs",import.meta.url),{type:"module"});
+    const previous=this.streamWarm;
+    if(previous?.error){this.streamStartup.prewarmError=previous.error;this.disposeWarmStream();}
+    const warm=this.streamWarm??this.createStreamWorker();
+    this.streamStartup.prewarmed=this.streamWarm!==null;
+    this.streamWarm=null;
+    const {worker,blob}=warm;
+    this.streamBlob=blob;
+    this.streamStartup.createdMs=warm.createdMs;
+    this.streamStartup.bootedMs=warm.bootedMs;
+    this.streamStartup.workerProcessor=warm.workerProcessor;
+    this.streamStartup.stage="boot";
     this.streamWorker=worker;
     this.streamDone=new Promise<void>(resolve=>{this.streamResolve=resolve;});
     const fail=(message:string)=>{if(this.streamWorker===worker)this.recoverStreamStartup(generation,message);};
+    const watch=(stage:string,message:string,ms:number)=>{
+      if(this.streamTimeout!==null)clearTimeout(this.streamTimeout);
+      this.streamStartup.stage=stage;
+      this.streamTimeout=window.setTimeout(()=>fail(message),ms);
+    };
+    const postSource=()=>{
+      if(this.streamWorker!==worker||!this.bufferEnabled||this.bufferFinishing||generation!==this.bufferGeneration||this.streamStartup.startPostedMs!==null)return;
+      try{
+        this.streamTrack=track.clone();
+        const Processor=(globalThis as unknown as {MediaStreamTrackProcessor?:new(o:{track:MediaStreamTrack;maxBufferSize:number})=>{readable:ReadableStream<VideoFrame>}}).MediaStreamTrackProcessor;
+        const config={type:"start",consumer:"pull",capacity:this.frameQueue.capacity,recordLimit:0};
+        this.streamStartup.startPostedMs=performance.now();
+        watch("transfer","Acquisition worker did not acknowledge the camera-source transfer",5000);
+        if(Processor){this.streamRoute="window-processor / transferred readable / worker reader";const stream=new Processor({track:this.streamTrack,maxBufferSize:1}).readable;worker.postMessage({...config,stream},[stream]);}
+        else{this.streamRoute="worker-processor / transferred track";worker.postMessage({...config,track:this.streamTrack},[this.streamTrack as unknown as Transferable]);}
+      }catch(error){fail(String(error));}
+    };
     worker.onerror=e=>fail(e.message||"Acquisition worker failed");
+    worker.onmessageerror=()=>fail("Acquisition worker message could not be deserialised");
     worker.onmessage=({data:m})=>{
       if(this.streamWorker!==worker){if(m.type==="frame")m.frame.close();return;}
+      if(["booted","start-received","ready"].includes(m.type)&&(!this.bufferEnabled||this.bufferFinishing||generation!==this.bufferGeneration))return;
+      if(m.type==="booted"){
+        this.streamStartup.bootedMs=performance.now();this.streamStartup.workerProcessor=!!m.workerProcessor;
+        postSource();return;
+      }
+      if(m.type==="start-received"){
+        this.streamStartup.startReceivedMs=performance.now();
+        watch("reader","Acquisition worker acknowledged transfer but did not initialise its reader",5000);
+        return;
+      }
       if(m.type==="finished"){this.streamSummary=m.stats;if(this.bufferStats.callbacks===0&&!this.bufferFinishing&&this.bufferEnabled)fail("Acquisition worker finished before delivering a frame");else this.releaseStream();return;}
       if(m.type==="error"){fail(String(m.message));return;}
       if(m.type==="ready"){
-        if(this.streamTimeout!==null)clearTimeout(this.streamTimeout);
-        this.streamTimeout=window.setTimeout(()=>fail("Acquisition worker delivered no frames"),5000);
+        this.streamStartup.readyMs=performance.now();
+        watch("first-frame","Acquisition worker opened its reader but delivered no frames",5000);
         if(this.bufferEnabled&&!this.bufferFinishing&&generation===this.bufferGeneration)worker.postMessage({type:"pull"});
         return;
       }
@@ -263,6 +328,7 @@ export class OpenEyeTrackRuntime {
       const frame=m.frame as VideoFrame;
       if(!this.bufferEnabled||this.bufferFinishing||generation!==this.bufferGeneration){frame.close();this.bufferStats.cancelled++;return;}
       if(this.streamTimeout!==null)clearTimeout(this.streamTimeout);this.streamTimeout=null;
+      this.streamStartup.firstFrameMs??=performance.now();this.streamStartup.stage="running";
       const acquired=m.readEpochMs-performance.timeOrigin, received=performance.now(),s=this.bufferStats;
       const transfer=Math.max(0,performance.timeOrigin+received-m.workerSendEpochMs);
       this.streamTransfers++;this.streamTransferSumMs+=transfer;this.streamTransferMaxMs=Math.max(this.streamTransferMaxMs,transfer);
@@ -298,16 +364,10 @@ export class OpenEyeTrackRuntime {
         this.consumeBufferedFrame();
       }
     };
-    try{
-      this.streamTrack=track.clone();
-      const Processor=(globalThis as unknown as {MediaStreamTrackProcessor?:new(o:{track:MediaStreamTrack;maxBufferSize:number})=>{readable:ReadableStream<VideoFrame>}}).MediaStreamTrackProcessor;
-      const config={type:"start",consumer:"pull",capacity:this.frameQueue.capacity,recordLimit:0};
-      if(Processor){this.streamRoute="window-processor / transferred readable / worker reader";const stream=new Processor({track:this.streamTrack,maxBufferSize:1}).readable;worker.postMessage({...config,stream},[stream]);}
-      else{this.streamRoute="worker-processor / transferred track";worker.postMessage({...config,track:this.streamTrack},[this.streamTrack as unknown as Transferable]);}
-      this.streamTimeout=window.setTimeout(()=>fail("Acquisition worker initialisation timed out"),10000);
-    }catch(error){this.releaseStream();throw error;}
+    if(warm.bootedMs!==null)postSource();
+    else watch("boot","Acquisition worker module did not complete startup",6000);
   }
-  getFrameBufferDiagnostics(){return {modelTiming:{...this.modelTiming,meanMs:this.modelTiming.count?this.modelTiming.sumMs/this.modelTiming.count:null},mediaPipe:this.faceTracker.getDelegateDiagnostics(),strategy:this.activeFrameAcquisition,requestedStrategy:this.options.frameAcquisition??"camera",acquisitionFallback:this.acquisitionFallback,capacity:this.frameQueue.capacity,overflow:this.frameQueue.overflow,...this.bufferStats,samplingStrategy:this.resultDriven?"elg-result":"camera",automaticRecordingStrategy:this.automaticRecordingStrategy,resultRecorded:this.resultRecorded,resultRecordFailed:this.resultRecordFailed,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),resultsTruncated:this.bufferResultsTruncated,elgExecution:this.options.elgExecution??"main",elgPreprocessing:this.options.elgPreprocessing??"paired",tensorPipeline:this.hybridPipeline?{...this.tensorStats,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),capacity:1}:null,elgWorker:this.elgWorker?{...this.elgWorker.stats}:null,stream:this.options.frameAcquisition==="stream-worker"?{route:this.streamRoute,error:this.streamError,worker:this.streamSummary,contextDrops:this.streamContextDrops,contextTiming:"main-thread receipt",landmarkAgeReference:"main-thread receipt",transferCount:this.streamTransfers,transferSumMs:this.streamTransferSumMs,transferMaxMs:this.streamTransferMaxMs,sourceClock:"VideoFrame.timestamp (microseconds); mediaTimestampMs is source-relative clock, not video.currentTime",acquisitionClock:"worker read epoch, not exposure"}:null};}
+  getFrameBufferDiagnostics(){return {modelTiming:{...this.modelTiming,meanMs:this.modelTiming.count?this.modelTiming.sumMs/this.modelTiming.count:null},mediaPipe:this.faceTracker.getDelegateDiagnostics(),strategy:this.activeFrameAcquisition,requestedStrategy:this.options.frameAcquisition??"camera",acquisitionFallback:this.acquisitionFallback,capacity:this.frameQueue.capacity,overflow:this.frameQueue.overflow,...this.bufferStats,samplingStrategy:this.resultDriven?"elg-result":"camera",automaticRecordingStrategy:this.automaticRecordingStrategy,resultRecorded:this.resultRecorded,resultRecordFailed:this.resultRecordFailed,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),resultsTruncated:this.bufferResultsTruncated,elgExecution:this.options.elgExecution??"main",elgPreprocessing:this.options.elgPreprocessing??"paired",tensorPipeline:this.hybridPipeline?{...this.tensorStats,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),capacity:1}:null,elgWorker:this.elgWorker?{...this.elgWorker.stats}:null,stream:this.options.frameAcquisition==="stream-worker"?{route:this.streamRoute,error:this.streamError,startup:{...this.streamStartup},worker:this.streamSummary,contextDrops:this.streamContextDrops,contextTiming:"main-thread receipt",landmarkAgeReference:"main-thread receipt",transferCount:this.streamTransfers,transferSumMs:this.streamTransferSumMs,transferMaxMs:this.streamTransferMaxMs,sourceClock:"VideoFrame.timestamp (microseconds); mediaTimestampMs is source-relative clock, not video.currentTime",acquisitionClock:"worker read epoch, not exposure"}:null};}
   getBufferedFrameResults(){return this.bufferResults.map(r=>({...r}));}
   private startFrameBuffer(){
     if((this.options.frameAcquisition!=="buffered"&&this.options.frameAcquisition!=="stream-worker")||this.config.featureModel!=="elg")return;
@@ -317,6 +377,7 @@ export class OpenEyeTrackRuntime {
     this.bufferLastMedia=-Infinity;this.bufferLastPresented=null;this.bufferEnabled=true;
     const generation=++this.bufferGeneration;
     if(this.options.frameAcquisition==="stream-worker"){
+      this.streamStartup={prewarmed:false,prewarmError:this.streamStartup.prewarmError,createdMs:null,bootedMs:null,workerProcessor:null,startPostedMs:null,startReceivedMs:null,readyMs:null,firstFrameMs:null,stage:"idle"};
       this.streamSummary=null;this.streamError=null;this.streamRoute=null;this.streamContextDrops=0;this.streamTransfers=0;this.streamTransferSumMs=0;this.streamTransferMaxMs=0;this.streamContextBoundary=performance.now();
       try{this.startStream(generation);}catch(error){this.recoverStreamStartup(generation,String(error));if(!this.acquisitionFallback)throw error;}
       return;
@@ -540,6 +601,7 @@ export class OpenEyeTrackRuntime {
     if (this.animationId !== null) cancelAnimationFrame(this.animationId);
     this.animationId = null;
     this.stopFrameBuffer();
+    this.disposeWarmStream();
     this.connected = false;
     this.blinkDetector?.stopRecording();
     this.core.setBlinkObservation(null);
@@ -768,7 +830,7 @@ export class OpenEyeTrackRuntime {
   }
 
   /** Wait for newly recorded, finite gaze rather than camera delivery alone. */
-  async waitForRecordingReady(timeoutMs=20000):Promise<void>{
+  async waitForRecordingReady(timeoutMs=25000):Promise<void>{
     const deadline=performance.now()+timeoutMs;
     while(this.recording&&performance.now()<deadline){
       const sample=this.core.getLastSample();
@@ -900,6 +962,7 @@ export class OpenEyeTrackRuntime {
     this.latestElg = null;
     this.elgTracker.reset();
     if (this.config.featureModel === "elg") {
+      this.warmStreamWorker();
       await this.elgTracker.initialize();
       if(this.elgWorker)await this.elgWorker.initialize(this.mode==="dev");
       await this.waitForFace();
@@ -1063,4 +1126,5 @@ function cloneConfig(config: CalibrationConfig): CalibrationConfig {
     smoothPursuit: config.smoothPursuit ? { ...config.smoothPursuit } : undefined
   };
 }
+
 

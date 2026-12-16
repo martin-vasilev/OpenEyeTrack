@@ -238,3 +238,36 @@ const empty=Object.assign(Object.create(prototype),{recording:true,core:{getSamp
 let rejected=false;try{await empty.waitForRecordingReady(1);}catch{rejected=true;}
 if(!rejected)throw Error("Empty recording incorrectly passed readiness");
 console.log("Recording startup recovery and readiness checks passed.");
+
+
+// Assert that neither a cold nor preloaded worker receives a transferable
+// camera source before it has explicitly acknowledged module startup.
+const startupState=()=>({prewarmed:false,prewarmError:null,createdMs:null,bootedMs:null,workerProcessor:null,startPostedMs:null,startReceivedMs:null,readyMs:null,firstFrameMs:null,stage:"idle"});
+const savedWindow=globalThis.window,savedProcessor=globalThis.MediaStreamTrackProcessor;
+globalThis.window={setTimeout};
+globalThis.MediaStreamTrackProcessor=class {constructor(){this.readable={};}};
+try{
+  for(const prewarmed of [false,true]){
+    const sent=[];let clones=0;
+    const worker={postMessage(message){sent.push(message.type);},terminate(){}};
+    const warm={worker,blob:null,createdMs:performance.now(),bootedMs:prewarmed?performance.now():null,workerProcessor:false,error:null};
+    const stub=Object.assign(Object.create(prototype),{
+      options:{frameAcquisition:"stream-worker",video:{srcObject:{getVideoTracks:()=>[{clone(){clones++;return {stop(){}};}}]}}},
+      streamWarm:prewarmed?warm:null,createStreamWorker:()=>warm,streamStartup:startupState(),streamTimeout:null,
+      bufferEnabled:true,bufferFinishing:false,bufferGeneration:1,frameQueue:{capacity:1}
+    });
+    stub.startStream(1);
+    if(!prewarmed&&(sent.length||clones))throw Error("Camera transferred before worker boot acknowledgment");
+    if(!prewarmed)worker.onmessage({data:{type:"booted",workerProcessor:false}});
+    if(sent.join()!=="start"||clones!==1||stub.streamStartup.stage!=="transfer")throw Error("Source not transferred after boot");
+    worker.onmessage({data:{type:"start-received"}});
+    if(stub.streamStartup.stage!=="reader")throw Error("Transfer acknowledgment not recorded");
+    worker.onmessage({data:{type:"ready"}});
+    if(sent.join()!=="start,pull"||stub.streamStartup.stage!=="first-frame")throw Error("Reader acknowledgment did not request first frame");
+    stub.releaseStream();
+  }
+}finally{
+  if(savedWindow===undefined)delete globalThis.window;else globalThis.window=savedWindow;
+  if(savedProcessor===undefined)delete globalThis.MediaStreamTrackProcessor;else globalThis.MediaStreamTrackProcessor=savedProcessor;
+}
+console.log("Cold and prewarmed acquisition handshake checks passed.");
