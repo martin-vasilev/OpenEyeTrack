@@ -82,11 +82,12 @@ const calls = [];
 setupAdapter.preloadPreparation = async () => { calls.push('preload'); };
 setupAdapter.setup = async () => calls.push('calibrate');
 setupAdapter.start = () => calls.push('start');
+setupAdapter.runtime = {waitForRecordingReady:async()=>calls.push('gaze ready')};
 setupScreen.end = async () => calls.push('advance');
 setupAdapter.attach(mk('root',[setupScreen]));
 await setupScreen.emit('show');
 await setupScreen.emit('show');
-assert.deepEqual(calls,['preload','calibrate','start','advance']);
+assert.deepEqual(calls,['preload','calibrate','start','gaze ready','advance']);
 console.log('Builder structure, handler syntax, marker, setup and datastore mock checks passed.');
 
 const config={points:5};
@@ -962,3 +963,4 @@ assert.throws(()=>new OpenEyeTrackLabAdapter({frameAcquisition:'stream-worker',s
 assert.throws(()=>assertExecutionMode({}, {mediaPipeDelegate:'GPU'}),/MediaPipe GPU/);
 assert.doesNotThrow(()=>assertExecutionMode({getFrameBufferDiagnostics:()=>({mediaPipe:{requested:'GPU',active:null}})}, {mediaPipeDelegate:'GPU'}));
 assert.throws(()=>new OpenEyeTrackLabAdapter({mediaPipeDelegate:'invalid'}),/mediaPipeDelegate/);
+
