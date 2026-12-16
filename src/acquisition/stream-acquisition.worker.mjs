@@ -41,7 +41,13 @@ async function start(data){
   finally{await stop();}
 }
 self.onmessage=({data})=>{
-  if(data.type==='start')void start(data);
+  if(data.type==='start'){self.postMessage({type:'start-received'});void start(data);}
   else if(data.type==='pull'){want=true;dispatch();}
   else if(data.type==='stop')void stop();
 };
+
+
+// A plain-data acknowledgment before any camera source is transferred.
+// This separates module loading from transferable-source and reader startup.
+self.onmessageerror=()=>{self.postMessage({type:'error',message:'Acquisition worker could not deserialise the camera-source message'});void stop();};
+self.postMessage({type:'booted',workerProcessor:typeof self.MediaStreamTrackProcessor==='function'});
