@@ -200,11 +200,11 @@ resultCore.setTrial("second");
 const features={elgSequenceId:1,elgAcquisitionTimestampMs:10,elgProcessedTimestampMs:20};
 resultCore.captureSample(12,13);
 if(resultCore.getSampleCount()!==0)throw Error("Camera rows leaked into result recording");
-if(!resultCore.recordElgResult(10,10,7,context,features,null,null,null,null,5))throw Error("Result not recorded");
+if(!resultCore.recordElgResult(10,10,7,context,features,null,null,null,null,5,{timeMs:8,source:"source-clock"}))throw Error("Result not recorded");
 if(resultCore.recordElgResult(10,10,7,context,features,null,null,null,null,5))throw Error("Duplicate result recorded");
 const resultRows=resultCore.stopRecording();
 if(resultRows.length!==1||resultRows[0].trial!=="first"||resultRows[0].event!=="onset"||resultRows[0].frameId!==7||resultRows[0].landmarkAgeMs!==5)throw Error("Result source context lost");
-if(resultRows[0].timestamp!==performance.timeOrigin+10||resultRows[0].gazePublicationTimestampMs<resultRows[0].timestamp)throw Error("Result timestamp mismatch");
+if(resultRows[0].timestamp!==performance.timeOrigin+8||resultRows[0].captureTimestampSource!=="source-clock"||resultRows[0].elgAcquisitionTimestampMs!==performance.timeOrigin+10||resultRows[0].gazePublicationTimestampMs<resultRows[0].timestamp)throw Error("Result timestamp mismatch");
 console.log("Result-driven recording source context and duplicate suppression passed.");
 
 if(!portable.elgWorkerUrl.endsWith("/workers/elg-inference.worker.js"))throw Error("ELG worker asset resolution failed");
@@ -271,3 +271,4 @@ try{
   if(savedProcessor===undefined)delete globalThis.MediaStreamTrackProcessor;else globalThis.MediaStreamTrackProcessor=savedProcessor;
 }
 console.log("Cold and prewarmed acquisition handshake checks passed.");
+

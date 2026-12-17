@@ -36,3 +36,24 @@ assert.equal(events.at(-1).type,'finished');
 assert.equal(events.at(-1).stats.transferred,1);
 delete globalThis.self;
 console.log('Acquisition worker boot, transfer, ready and frame protocol passed.');
+
+
+// Capture timestamps must remain tied to the frame, not inference or variable worker-read delays.
+const {FrameCaptureClock,callbackCaptureTime}=await import('../src/acquisition/FrameCaptureClock.mjs');
+assert.deepEqual(callbackCaptureTime({captureTime:90},100),{timeMs:90,source:"browser-capture"});
+assert.deepEqual(callbackCaptureTime({captureTime:101},100),{timeMs:100,source:"callback-read"});
+assert.deepEqual(callbackCaptureTime({},100),{timeMs:100,source:"callback-read"});
+const clock=new FrameCaptureClock();
+for(let i=0;i<100;i++){
+ const source=10000+i*33, capture=source-9000, read=capture+2+i%3;
+ const estimate=clock.estimate(source,read,i?capture-33:null);
+ assert.ok(estimate.timeMs<=read);
+ if(i>30){assert.equal(estimate.source,"source-clock+browser-capture");assert.equal(estimate.timeMs,capture);}
+}
+clock.reset();
+assert.equal(clock.estimate(3,10,null).source,"worker-read");
+for(let i=1;i<=20;i++){
+ const estimate=clock.estimate(3+i*33,10+i*33+(i%2)*4,null);
+ if(i>8){assert.equal(estimate.source,"source-clock");assert.equal(estimate.timeMs,10+i*33);}
+}
+console.log("Frame capture clock mapping, browser anchor and fallback passed.");

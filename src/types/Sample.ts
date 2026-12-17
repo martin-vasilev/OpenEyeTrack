@@ -1,6 +1,12 @@
 import type { BlinkState } from "../qc/EarBlinkDetector";
 
+export interface FrameCaptureEstimate {
+  timeMs:number;
+  source:"browser-capture"|"callback-read"|"worker-read"|"source-clock"|"source-clock+browser-capture";
+}
+
 export interface EyeTrackingSample {
+  captureTimestampSource?:string;
   gazePublicationTimestampMs?:number;landmarkAgeMs?:number|null;
   eyeAspectRatioLeft?:number|null; eyeAspectRatioRight?:number|null; blink?:boolean|null; blinkState?:BlinkState; blinkId?:number|null; blinkObservationId?:number|null; blinkObservationTimestampMs?:number|null; blinkObservationAgeMs?:number|null;
   timestamp:number; mediaTimestampMs:number; frameId:number;
@@ -15,3 +21,4 @@ export interface EyeTrackingSample {
   elgLeftCropTotalMs?:number|null; elgRightCropTotalMs?:number|null; elgLeftGeometryMs?:number|null; elgRightGeometryMs?:number|null; elgLeftCanvasDrawMs?:number|null; elgRightCanvasDrawMs?:number|null; elgLeftPixelReadMs?:number|null; elgRightPixelReadMs?:number|null; elgLeftGrayHistogramMs?:number|null; elgRightGrayHistogramMs?:number|null; elgLeftCdfMs?:number|null; elgRightCdfMs?:number|null; elgLeftEqualizeNormalizeMs?:number|null; elgRightEqualizeNormalizeMs?:number|null; elgInputBufferAcquireMs?:number|null;
   elgSharedFrameCaptureMs?:number|null; elgSharedLeftCropMs?:number|null; elgSharedRightCropMs?:number|null; elgSharedLeftMeanAbsDiff?:number|null; elgSharedRightMeanAbsDiff?:number|null; elgSharedLeftMaxAbsDiff?:number|null; elgSharedRightMaxAbsDiff?:number|null;
 }
+
