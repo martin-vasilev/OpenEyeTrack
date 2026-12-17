@@ -964,3 +964,29 @@ assert.throws(()=>assertExecutionMode({}, {mediaPipeDelegate:'GPU'}),/MediaPipe 
 assert.doesNotThrow(()=>assertExecutionMode({getFrameBufferDiagnostics:()=>({mediaPipe:{requested:'GPU',active:null}})}, {mediaPipeDelegate:'GPU'}));
 assert.throws(()=>new OpenEyeTrackLabAdapter({mediaPipeDelegate:'invalid'}),/mediaPipeDelegate/);
 
+
+
+const filterStudy=JSON.parse(readFileSync(new URL('./templates/provo-eyelink-filter-timing.study.json',import.meta.url),'utf8'));
+const originalEyeLinkStudy=JSON.parse(readFileSync(new URL('./templates/provo-eyelink-validation.study.json',import.meta.url),'utf8'));
+for(const [template,expected] of [[filterStudy,'false'],[originalEyeLinkStudy,'true']]){
+ const params=Object.fromEntries(template.components['5'].parameters.map(p=>[p.name,p.value]));
+ assert.equal(params.elgSmoothing,expected);assert.equal(params.gazeFiltering,expected);
+ assert.equal(params.gazeModel,'gam');assert.equal(params.recordingProfile,'diagnostic');
+ const hook=template.components.root.messageHandlers.find(h=>h.message==='after:prepare').code;
+ assert.ok(hook.includes('elgSmoothing: calibration.elgSmoothing ?? true'));
+ assert.ok(hook.includes('gazeFiltering: calibration.gazeFiltering ?? true'));
+ for(const c of Object.values(template.components)){
+  for(const id of c.children??[])assert.ok(template.components[id]);
+  for(const h of c.messageHandlers??[])new AsyncFunction(h.code);
+ }
+}
+assert.equal(OpenEyeTrackLabAdapter.FILTER_OPTIONS_SUPPORTED,true);
+assert.equal(new OpenEyeTrackLabAdapter().options.elgSmoothing,true);
+assert.equal(new OpenEyeTrackLabAdapter().options.gazeFiltering,true);
+for(const key of ['elgSmoothing','gazeFiltering']){
+ assert.throws(()=>new OpenEyeTrackLabAdapter({[key]:'false'}),/Boolean/);
+ assert.throws(()=>assertExecutionMode({}, {[key]:false}),/unavailable/);
+ assert.doesNotThrow(()=>assertExecutionMode({getFrameBufferDiagnostics:()=>({[key]:false})},{[key]:false}));
+}
+assert.equal(new OpenEyeTrackLabAdapter({elgSmoothing:false,gazeFiltering:false}).options.elgSmoothing,false);
+console.log('Independent filter switches, fail-closed compatibility and matched EyeLink test templates passed.');

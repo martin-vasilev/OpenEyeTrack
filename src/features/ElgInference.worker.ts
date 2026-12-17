@@ -1,12 +1,12 @@
 import {ElgEyeTracker,type PreparedElgInput} from "./ElgEyeTracker";
 import {getElgDiagnostics} from "./ElgDiagnostics";
 import type {NormalizedLandmark} from "@mediapipe/tasks-vision";
-type Request={type:"init";modelUrl:string;ortWasmBaseUrl:string;diagnostics:boolean;preprocessing:"dual"|"paired"}|{type:"estimate";id:number;frame:VideoFrame;face:NormalizedLandmark[];acquisitionEpochMs:number;diagnostics:boolean}|{type:"tensor";id:number;prepared:PreparedElgInput;acquisitionEpochMs:number;diagnostics:boolean};
+type Request={type:"init";modelUrl:string;ortWasmBaseUrl:string;diagnostics:boolean;preprocessing:"dual"|"paired";smoothing?:boolean}|{type:"estimate";id:number;frame:VideoFrame;face:NormalizedLandmark[];acquisitionEpochMs:number;diagnostics:boolean}|{type:"tensor";id:number;prepared:PreparedElgInput;acquisitionEpochMs:number;diagnostics:boolean};
 const scope=self as unknown as {onmessage:((e:MessageEvent<Request>)=>void)|null;postMessage:(data:unknown)=>void};
 let tracker:ElgEyeTracker|null=null,busy=false,diagnostics=false;
 scope.onmessage=async({data:m})=>{
  if(m.type==="init"){
-  try{if(typeof OffscreenCanvas==="undefined")throw Error("OffscreenCanvas unavailable");diagnostics=m.diagnostics;tracker=new ElgEyeTracker({modelUrl:m.modelUrl,ortWasmBaseUrl:m.ortWasmBaseUrl,diagnostics,preprocessing:m.preprocessing});await tracker.initialize();scope.postMessage({type:"ready"});}
+  try{if(typeof OffscreenCanvas==="undefined")throw Error("OffscreenCanvas unavailable");diagnostics=m.diagnostics;tracker=new ElgEyeTracker({modelUrl:m.modelUrl,ortWasmBaseUrl:m.ortWasmBaseUrl,diagnostics,preprocessing:m.preprocessing,smoothing:m.smoothing});await tracker.initialize();scope.postMessage({type:"ready"});}
   catch(error){scope.postMessage({type:"error",message:String(error)});}return;
  }
  let closed=false;const release=()=>{if(!closed){closed=true;if(m.type==="estimate")m.frame.close();}};
@@ -20,3 +20,4 @@ scope.onmessage=async({data:m})=>{
  }catch(error){scope.postMessage({type:"result",id:m.id,error:String(error)});}
  finally{release();busy=false;}
 };
+
