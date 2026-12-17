@@ -274,6 +274,7 @@ console.log("Cold and prewarmed acquisition handshake checks passed.");
 
 
 
+{
 // The same bypass is used for the callback and result-driven prediction paths.
 const rawMovement={x:600,y:300,confidence:0.9};
 const filterSpy={filter:()=>({gaze:{...rawMovement,x:300},outlier:true,rawDeviationPx:300})};
@@ -291,3 +292,4 @@ if(!(e.leftRelX<moved.leftRelX&&e.leftRelXRaw===moved.leftRelX))throw Error("ELG
 for(const field of ['leftRelX','leftRelY','rightRelX','rightRelY'])if(d[field]!==moved[field]||d[field+'Raw']!==moved[field])throw Error("ELG bypass changed an instantaneous feature");
 enabled.reset();if(enabled.apply(moved).leftRelX!==moved.leftRelX)throw Error("ELG reset failed");
 console.log("Independent ELG and gaze filtering bypass tests passed.");
+}
