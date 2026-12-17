@@ -272,3 +272,22 @@ try{
 }
 console.log("Cold and prewarmed acquisition handshake checks passed.");
 
+
+
+// The same bypass is used for the callback and result-driven prediction paths.
+const rawMovement={x:600,y:300,confidence:0.9};
+const filterSpy={filter:()=>({gaze:{...rawMovement,x:300},outlier:true,rawDeviationPx:300})};
+const unfiltered=OpenEyeTrackRuntime.prototype.applyGazeFilter.call({options:{gazeFiltering:false}},rawMovement,filterSpy);
+if(unfiltered.gaze!==rawMovement||unfiltered.outlier!==null||unfiltered.rawDeviationPx!==null)throw Error("Disabled gaze filtering must preserve the current prediction and mark outlier assessment unavailable");
+if(OpenEyeTrackRuntime.prototype.applyGazeFilter.call({options:{}},rawMovement,filterSpy).gaze.x!==300)throw Error("Default gaze filter not applied");
+if(OpenEyeTrackRuntime.prototype.applyGazeFilter.call({options:{gazeFiltering:false}},null,filterSpy)!==null)throw Error("Missing gaze must not be held");
+const {ElgFeatureSmoother}=await import('../src/features/ElgFeatureSmoother.mjs');
+const first={leftRelX:0.2,leftRelY:0.4,rightRelX:0.2,rightRelY:0.4,leftConfidence:0.9,rightConfidence:0.9};
+const moved={...first,leftRelX:0.7,rightRelX:0.7,leftRelY:0.6,rightRelY:0.6};
+const enabled=new ElgFeatureSmoother(),disabled=new ElgFeatureSmoother(false);
+enabled.apply(first);disabled.apply(first);
+const e=enabled.apply(moved),d=disabled.apply(moved);
+if(!(e.leftRelX<moved.leftRelX&&e.leftRelXRaw===moved.leftRelX))throw Error("ELG default smoothing changed");
+for(const field of ['leftRelX','leftRelY','rightRelX','rightRelY'])if(d[field]!==moved[field]||d[field+'Raw']!==moved[field])throw Error("ELG bypass changed an instantaneous feature");
+enabled.reset();if(enabled.apply(moved).leftRelX!==moved.leftRelX)throw Error("ELG reset failed");
+console.log("Independent ELG and gaze filtering bypass tests passed.");

@@ -12,7 +12,7 @@ const blobHash=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes
 if(blobHash!=='6a399b01917b85822fa52ef45679e00352e9a455'||bytes.subarray(0,4).toString()!=='wOF2') throw new Error('Pinned webfont verification failed');
 const licence=readFileSync(join(directory,'fonts','OFL.txt'),'utf8');
 if(!licence.includes('SIL OPEN FONT LICENSE')||licence.includes('*/')) throw new Error('Invalid font licence');
-for(const filename of ['provo-large-print-reading.study.json','provo-full-reading-pilot.study.json']){
+for(const filename of ['provo-large-print-reading.study.json','provo-full-reading-pilot.study.json','provo-eyelink-filter-timing.study.json']){
   const studyPath=join(directory,filename);
   const study=JSON.parse(readFileSync(studyPath,'utf8'));
   const cssFile=study.files.files['style.css'];
@@ -26,3 +26,4 @@ for(const filename of ['provo-large-print-reading.study.json','provo-full-readin
   writeFileSync(studyPath,JSON.stringify(study,null,2)+'\n');
   console.log('Verified pinned webfont and embedded it with its OFL licence in '+filename);
 }
+

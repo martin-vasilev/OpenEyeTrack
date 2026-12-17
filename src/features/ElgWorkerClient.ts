@@ -7,7 +7,7 @@ export class ElgWorkerClient {
  private pending:{id:number;resolve:(v:ElgEyeFeatures|null)=>void;reject:(e:Error)=>void;timer:number;sent:number}|null=null;
  private initTimer:number|null=null;private nextId=0;
  readonly stats={completed:0,failed:0,sendToStartSumMs:0,returnSumMs:0,sendToStartMaxMs:0,returnMaxMs:0};
- constructor(private url:string|null,private modelUrl:string,private ortWasmBaseUrl:string,private preprocessing:"dual"|"paired"="dual"){}
+ constructor(private url:string|null,private modelUrl:string,private ortWasmBaseUrl:string,private preprocessing:"dual"|"paired"="dual",private smoothing=true){}
  initialize(diagnostics:boolean):Promise<void>{
   if(this.ready)return this.ready;
   try{
@@ -31,7 +31,7 @@ export class ElgWorkerClient {
   this.worker.onerror=e=>this.fail(Error(e.message||"ELG worker error"));
   this.worker.onmessageerror=()=>this.fail(Error("ELG worker message error"));
   this.initTimer=window.setTimeout(()=>this.fail(Error("ELG worker initialization timed out")),45000);
-  try{this.worker.postMessage({type:"init",modelUrl:this.modelUrl,ortWasmBaseUrl:this.ortWasmBaseUrl,diagnostics,preprocessing:this.preprocessing});}catch(error){this.fail(Error(String(error)));}
+  try{this.worker.postMessage({type:"init",modelUrl:this.modelUrl,ortWasmBaseUrl:this.ortWasmBaseUrl,diagnostics,preprocessing:this.preprocessing,smoothing:this.smoothing});}catch(error){this.fail(Error(String(error)));}
   return ready;
  }
  // Ownership is transferred synchronously on success; close locally on failure.
@@ -61,3 +61,4 @@ export class ElgWorkerClient {
  private fail(error:Error){this.initReject?.(error);if(this.pending){clearTimeout(this.pending.timer);this.pending.reject(error);this.stats.failed++;this.pending=null;}this.close();}
  close(){if(this.initTimer!==null)clearTimeout(this.initTimer);this.initTimer=null;this.initReject?.(Error("ELG worker closed"));this.initReject=null;this.initResolve=null;if(this.pending){clearTimeout(this.pending.timer);this.pending.reject(Error("ELG worker closed"));this.pending=null;}this.worker?.terminate();this.worker=null;this.ready=null;if(this.blob)URL.revokeObjectURL(this.blob);this.blob=null;}
 }
+
