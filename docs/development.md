@@ -106,4 +106,15 @@ Published preview templates now resolve the latest development manifest at exper
 
 ## Stable recording defaults
 
-The runtime and lab.js templates default to paired main-thread ELG and result-driven recording on the supported stream route. Implicit defaults use buffered callbacks or camera-driven recording on browsers lacking the required APIs; explicit stream-worker requests still fail rather than silently falling back. For non-ELG models the implicit runtime defaults use camera-driven recording. Use `await runtime.finishRecording()` to drain retained frames, or `stopRecording()` for immediate stop. The low-level `createOpenEyeTrack` API is unchanged. Existing saved study JSON with explicit legacy options must be updated to obtain the new default. The adapter is now 0.4.20; SDK Experiment API remains 1, package 0.3.0. See benchmark summary for evidence and limitations.
+The runtime and lab.js templates default to paired main-thread ELG and result-driven recording on the supported stream route. Implicit defaults use buffered callbacks or camera-driven recording on browsers lacking the required APIs; explicit stream-worker requests still fail rather than silently falling back. For non-ELG models the implicit runtime defaults use camera-driven recording. Use `await runtime.finishRecording()` to drain retained frames, or `stopRecording()` for immediate stop. The low-level `createOpenEyeTrack` API is unchanged. Existing saved study JSON with explicit legacy options must be updated to obtain the new default. The adapter is now 0.4.21; SDK Experiment API remains 1, package 0.3.0. See benchmark summary for evidence and limitations.
+
+
+### Gaze filtering
+
+New experiments use one setting, `gazeFiltering`, with four values:
+- `offline-adaptive` (default): live gaze remains unfiltered; recording finalization applies a robust, centred time-based smoother (35 ms Gaussian sigma, 87.5 ms radius, 150 px robustness scale, 300 px movement scale). It never shifts timestamps. Only the exported gazeX and gazeY change; gazeXRaw/YRaw are retained.
+- `low-latency`: live innovation-adaptive EMA, 60 ms time constant, 250 px movement scale.
+- `balanced`: the same causal filter with 350 px movement scale.
+- `none`: no gaze smoothing; use for timing diagnostics.
+
+No separate ELG smoothing control appears in new study templates. The new modes default to unsmoothed ELG features, including calibration and validation. Calibration and validation metrics remain raw model metrics, not retrospectively smoothed recording metrics. Explicit older Boolean options (including the deprecated `elgSmoothing` override) maintain their original behaviour. Studies that omitted both options adopt the new default. Filtering respects trial/calibration/validation boundaries, detected blinks, missing raw gaze and gaps greater than 75 ms; it does not invent missing samples. For the offline mode, use finalized recording data for analyses, rather than live gaze callbacks. The existing acquisition delay is not corrected by any filter. Metadata records the actual mode, processing stage and algorithm parameters.

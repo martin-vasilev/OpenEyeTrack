@@ -19,6 +19,7 @@ import {
   type ValidationResult
 } from "../calibration/CalibrationController";
 import { DEFAULT_SMOOTH_PURSUIT_CONFIG } from "../calibration/SmoothPursuitCalibration";
+import { GAZE_FILTER_MODES, resolveGazeFilteringOptions, gazeFilteringMetadata, offlineAdaptiveGazeFilter, type GazeFilteringMode, type GazeFilteringOption } from "../gaze/GazeFiltering";
 import { AdaptiveGazeFilter } from "../gaze/AdaptiveGazeFilter";
 import { SessionDataManager } from "../data/SessionDataManager";
 import type { EyeTrackingSample, FrameCaptureEstimate } from "../types/Sample";
@@ -82,10 +83,10 @@ export interface OpenEyeTrackRuntimeOptions extends OpenEyeTrackRecordingOptions
   mediaPipeMaxHz?: number;
   elgExecution?: "main" | "worker" | "hybrid" | "hybrid-pipeline";
   elgPreprocessing?: "dual" | "paired";
-  /** ELG temporal feature smoothing, fixed throughout calibration and recording. Default true. */
+  /** @deprecated Legacy override only. New gaze filtering modes use unsmoothed ELG features. */
   elgSmoothing?: boolean;
-  /** Adaptive gaze smoothing/outlier hold, default true. False publishes the model prediction unchanged. */
-  gazeFiltering?: boolean;
+  /** One filtering mode (default offline-adaptive). Legacy Boolean values remain supported. */
+  gazeFiltering?: GazeFilteringOption;
   samplingStrategy?: "camera" | "elg-result";
   frameBufferCapacity?: number;
   frameBufferOverflow?: "drop-oldest" | "drop-newest";
@@ -374,7 +375,7 @@ export class OpenEyeTrackRuntime {
     if(warm.bootedMs!==null)postSource();
     else watch("boot","Acquisition worker module did not complete startup",6000);
   }
-  getFrameBufferDiagnostics(){return {elgSmoothing:this.options.elgSmoothing??true,gazeFiltering:this.options.gazeFiltering??true,modelTiming:{...this.modelTiming,meanMs:this.modelTiming.count?this.modelTiming.sumMs/this.modelTiming.count:null},mediaPipe:this.faceTracker.getDelegateDiagnostics(),strategy:this.activeFrameAcquisition,requestedStrategy:this.options.frameAcquisition??"camera",acquisitionFallback:this.acquisitionFallback,capacity:this.frameQueue.capacity,overflow:this.frameQueue.overflow,...this.bufferStats,samplingStrategy:this.resultDriven?"elg-result":"camera",automaticRecordingStrategy:this.automaticRecordingStrategy,resultRecorded:this.resultRecorded,resultRecordFailed:this.resultRecordFailed,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),resultsTruncated:this.bufferResultsTruncated,elgExecution:this.options.elgExecution??"main",elgPreprocessing:this.options.elgPreprocessing??"paired",tensorPipeline:this.hybridPipeline?{...this.tensorStats,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),capacity:1}:null,elgWorker:this.elgWorker?{...this.elgWorker.stats}:null,stream:this.options.frameAcquisition==="stream-worker"?{route:this.streamRoute,error:this.streamError,startup:{...this.streamStartup},worker:this.streamSummary,contextDrops:this.streamContextDrops,contextTiming:"main-thread receipt",landmarkAgeReference:"main-thread receipt",transferCount:this.streamTransfers,transferSumMs:this.streamTransferSumMs,transferMaxMs:this.streamTransferMaxMs,sourceClock:"VideoFrame.timestamp (microseconds); mediaTimestampMs is source-relative clock, not video.currentTime",acquisitionClock:"gaze timestamp: source clock mapped to performance clock, anchored to browser captureTime when consistent; read epoch retained separately; exposure not guaranteed"}:null};}
+  getFrameBufferDiagnostics(){return {elgSmoothing:this.options.elgSmoothing??false,gazeFiltering:this.options.gazeFiltering??"offline-adaptive",gazeFilteringDetails:gazeFilteringMetadata(this.options.gazeFiltering),modelTiming:{...this.modelTiming,meanMs:this.modelTiming.count?this.modelTiming.sumMs/this.modelTiming.count:null},mediaPipe:this.faceTracker.getDelegateDiagnostics(),strategy:this.activeFrameAcquisition,requestedStrategy:this.options.frameAcquisition??"camera",acquisitionFallback:this.acquisitionFallback,capacity:this.frameQueue.capacity,overflow:this.frameQueue.overflow,...this.bufferStats,samplingStrategy:this.resultDriven?"elg-result":"camera",automaticRecordingStrategy:this.automaticRecordingStrategy,resultRecorded:this.resultRecorded,resultRecordFailed:this.resultRecordFailed,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),resultsTruncated:this.bufferResultsTruncated,elgExecution:this.options.elgExecution??"main",elgPreprocessing:this.options.elgPreprocessing??"paired",tensorPipeline:this.hybridPipeline?{...this.tensorStats,waiting:this.frameQueue.size,inFlight:Number(this.bufferBusy),capacity:1}:null,elgWorker:this.elgWorker?{...this.elgWorker.stats}:null,stream:this.options.frameAcquisition==="stream-worker"?{route:this.streamRoute,error:this.streamError,startup:{...this.streamStartup},worker:this.streamSummary,contextDrops:this.streamContextDrops,contextTiming:"main-thread receipt",landmarkAgeReference:"main-thread receipt",transferCount:this.streamTransfers,transferSumMs:this.streamTransferSumMs,transferMaxMs:this.streamTransferMaxMs,sourceClock:"VideoFrame.timestamp (microseconds); mediaTimestampMs is source-relative clock, not video.currentTime",acquisitionClock:"gaze timestamp: source clock mapped to performance clock, anchored to browser captureTime when consistent; read epoch retained separately; exposure not guaranteed"}:null};}
   getBufferedFrameResults(){return this.bufferResults.map(r=>({...r}));}
   private startFrameBuffer(){
     if((this.options.frameAcquisition!=="buffered"&&this.options.frameAcquisition!=="stream-worker")||this.config.featureModel!=="elg")return;
@@ -457,7 +458,7 @@ export class OpenEyeTrackRuntime {
                 const modelStarted=measure?performance.now():0;
                 const raw=sameCalibration?this.calibration.model.predict(job.features):null;
                 if(measure){const ms=performance.now()-modelStarted;this.modelTiming.count++;this.modelTiming.sumMs+=ms;this.modelTiming.maxMs=Math.max(this.modelTiming.maxMs,ms);}
-                const filtered=this.applyGazeFilter(raw,this.resultFilter);
+                const filtered=this.applyGazeFilter(raw,this.resultFilter,job.capture.timeMs,JSON.stringify([job.context.trial,job.context.calibration?.id,job.context.calibrationRun,job.context.validationId]),job.context.blink?.blink===true);
                 if(this.core.recordElgResult(job.mediaMs,job.acquired,job.id,job.context,job.features,raw,filtered?.gaze??null,filtered?.outlier??null,filtered?.rawDeviationPx??null,job.landmarkAgeMs,job.capture))this.resultRecorded++;
                 else this.resultRecordFailed++;
               }catch(error){this.resultRecordFailed++;console.warn('[OpenEyeTrack] result capture failed',error);}
@@ -508,8 +509,7 @@ export class OpenEyeTrackRuntime {
     const preset=this.automaticRecordingStrategy?defaultElgRecordingOptions(options.video):{};
     // Undefined values forwarded by adapters must not overwrite the preset.
     const supplied=Object.fromEntries(Object.entries(options).filter(([,value])=>value!==undefined)) as OpenEyeTrackRuntimeOptions;
-    this.options=options={elgPreprocessing:"paired",elgSmoothing:true,gazeFiltering:true,...preset,...supplied};
-    if(typeof options.elgSmoothing!=="boolean"||typeof options.gazeFiltering!=="boolean")throw Error("elgSmoothing and gazeFiltering must be Boolean");
+    this.options=options={elgPreprocessing:"paired",...preset,...supplied,...resolveGazeFilteringOptions(supplied)};
     if(options.samplingStrategy!==undefined&&!['camera','elg-result'].includes(options.samplingStrategy))throw Error('Invalid samplingStrategy');
     if(options.samplingStrategy==='elg-result'&&!['buffered','stream-worker'].includes(options.frameAcquisition??'camera'))throw Error('elg-result requires buffered or stream-worker frameAcquisition');
     if(options.frameAcquisition==='stream-worker'&&(options.samplingStrategy!=='elg-result'||(options.frameBufferOverflow??'drop-oldest')!=='drop-oldest'))throw Error('stream-worker requires elg-result and drop-oldest');
@@ -551,7 +551,7 @@ export class OpenEyeTrackRuntime {
       modelUrl: this.assets.elgModelUrl,
       ortWasmBaseUrl: this.assets.ortWasmBaseUrl
     });
-    this.elgWorker=(options.elgExecution==="worker"||options.elgExecution==="hybrid"||options.elgExecution==="hybrid-pipeline")?new ElgWorkerClient(options.assetBaseUrl!==undefined||options.assets?.baseUrl!==undefined||options.assets?.elgWorkerUrl!==undefined?this.assets.elgWorkerUrl:null,this.assets.elgModelUrl,this.assets.ortWasmBaseUrl,options.elgPreprocessing??"paired",options.elgSmoothing??true):null;
+    this.elgWorker=(options.elgExecution==="worker"||options.elgExecution==="hybrid"||options.elgExecution==="hybrid-pipeline")?new ElgWorkerClient(options.assetBaseUrl!==undefined||options.assets?.baseUrl!==undefined||options.assets?.elgWorkerUrl!==undefined?this.assets.elgWorkerUrl:null,this.assets.elgModelUrl,this.assets.ortWasmBaseUrl,options.elgPreprocessing??"paired",options.elgSmoothing??false):null;
     this.config = cloneConfig(options.calibrationConfig ?? defaultCalibrationConfig());
     this.sessionData = options.sessionData ?? new SessionDataManager();
     this.core = new OpenEyeTrack(options.video, {mode:this.mode,recordingProfile:this.recordingProfile});
@@ -577,7 +577,7 @@ export class OpenEyeTrackRuntime {
     this.updateRecordingMetadata();
   }
   private updateRecordingMetadata():void {
-    this.sessionData.setRecordingConfiguration({schemaVersion:RECORDING_SCHEMA_VERSION,mode:this.mode,recordingProfile:this.recordingProfile,elgAcquisitionMode:this.elgTracker.activeAcquisitionMode});
+    this.sessionData.setRecordingConfiguration({schemaVersion:RECORDING_SCHEMA_VERSION,mode:this.mode,recordingProfile:this.recordingProfile,elgAcquisitionMode:this.elgTracker.activeAcquisitionMode,elgSmoothing:this.options.elgSmoothing,gazeFiltering:gazeFilteringMetadata(this.options.gazeFiltering)});
   }
   async initialize(): Promise<void> {
     await this.faceTracker.initialize();
@@ -832,6 +832,8 @@ export class OpenEyeTrackRuntime {
   startRecording(): void {
     if(this.resultDriven&&this.config.featureModel!=='elg')throw Error('elg-result requires ELG');
     if(this.bufferBusy||this.streamWorker)throw Error('Wait for prior inference and acquisition to drain');
+    if(typeof this.options.gazeFiltering === "string")this.resetGazeFilter();
+    this.updateRecordingMetadata();
     this.core.setResultRecording(this.resultDriven);
     this.blinkDetector?.startRecording();
     this.core.setBlinkObservation(this.blinkDetector?.getObservation()??null);
@@ -865,11 +867,13 @@ export class OpenEyeTrackRuntime {
     return this.stopRecording();
   }
   stopRecording(): EyeTrackingSample[] {
+    if(!this.recording)return [...this.lastRecording];
     this.stopFrameBuffer();
     this.blinkDetector?.stopRecording();
-    this.lastRecording = this.core.stopRecording();
+    const samples = this.core.stopRecording();
     this.core.setResultRecording(false);
     this.recording = false;
+    this.lastRecording = this.options.gazeFiltering === "offline-adaptive" ? offlineAdaptiveGazeFilter(samples) : samples;
     return [...this.lastRecording];
   }
 
@@ -940,9 +944,21 @@ export class OpenEyeTrackRuntime {
 
   async drain(): Promise<void> { await this.bufferPending; if(!this.bufferEnabled||this.bufferFinishing)await this.streamDone; await this.elgTracker.drain(); }
 
-  private applyGazeFilter(raw:GazePrediction|null,filter:AdaptiveGazeFilter){
-    if(!raw)return null;
-    return this.options.gazeFiltering===false?{gaze:raw,outlier:null,rawDeviationPx:null}:filter.filter(raw);
+  private applyGazeFilter(raw:GazePrediction|null,filter:AdaptiveGazeFilter,timestamp=performance.now(),context="",blink=false){
+    const mode=this.options.gazeFiltering;
+    if(!raw){if(mode==="low-latency"||mode==="balanced")filter.motion.reset();return null;}
+    if(mode===true)return filter.filter(raw);
+    const gaze=mode==="low-latency"||mode==="balanced"?filter.motion.filter(raw,timestamp,context,blink,mode):raw;
+    return {gaze,outlier:null,rawDeviationPx:null};
+  }
+
+  getGazeFilteringMode(): GazeFilteringOption { return this.options.gazeFiltering ?? "offline-adaptive"; }
+  setGazeFilteringMode(mode: GazeFilteringMode): void {
+    if(this.recording)throw Error("Gaze filtering cannot change during recording");
+    if(!GAZE_FILTER_MODES.includes(mode))throw Error("Invalid gazeFiltering mode");
+    this.options.gazeFiltering=mode;
+    this.resetGazeFilter();
+    this.updateRecordingMetadata();
   }
 
   resetGazeFilter(): void { this.gazeFilter.reset();this.resultFilter.reset(); }
@@ -1070,7 +1086,7 @@ export class OpenEyeTrackRuntime {
         this.core.setFeatures(this.latestFeatures);
         const gazeStarted = diagnostics ? performance.now() : 0;
         raw = this.latestFeatures ? this.calibration.model.predict(this.latestFeatures) : null;
-        const filterResult = this.applyGazeFilter(raw,this.gazeFilter);
+        const filterResult = this.applyGazeFilter(raw,this.gazeFilter,this.latestFeatures?.elgAcquisitionTimestampMs??performance.now(),JSON.stringify([this.currentTrial,this.calibration.calibrationSummary?.id]),this.blinkDetector?.getObservation()?.blink===true);
         filtered = filterResult?.gaze ?? null;
         if(diagnostics) gazePredictionMs = performance.now() - gazeStarted;
         this.core.setGaze(raw, filtered, filterResult?.outlier ?? null, filterResult?.rawDeviationPx ?? null);

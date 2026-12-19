@@ -1,3 +1,4 @@
+import { MotionAdaptiveGazeFilter } from "./GazeFiltering";
 import type { GazePrediction } from "../calibration/LinearGazeModel";
 
 export interface FilteredGazeResult {
@@ -16,11 +17,13 @@ export interface FilteredGazeResult {
  * permanently suppressed.
  */
 export class AdaptiveGazeFilter {
+  readonly motion = new MotionAdaptiveGazeFilter();
   private history: GazePrediction[] = [];
   private previous: GazePrediction | null = null;
   private pendingLarge: GazePrediction | null = null;
 
   reset(): void {
+    this.motion.reset();
     this.history = [];
     this.previous = null;
     this.pendingLarge = null;

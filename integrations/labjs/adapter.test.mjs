@@ -18,7 +18,7 @@ assert.equal(study.components['5']._tab,'Parameters');
 const initScript=study.components.root.messageHandlers.find(h=>h.message==='after:prepare').code;
 const mockInit= new AsyncFunction('OpenEyeTrackLabAdapter',initScript.replace(/^const \{ OpenEyeTrackLabAdapter \} = await import\([^\n]+\);\s*/,''));
 const fakeRoot={options:{content:[{options:{title:'OET: Setup'},parameters:{calibrationPreset:'custom',calibrationPoints:25,calibrationRuns:4,calibrationRetry:'same',calibrationQualityGate:false,maxValidationPx:150,maxPointErrorPx:300,maxPrecisionPx:30,maxDataLoss:0.25,maxAttempts:4,recordingProfile:'diagnostic',compactData:false,timingDiagnostics:true,gazeDecimalPlaces:2}}]}};
-class MockAdapter { constructor(options){this.options=options;} attach(root){this.root=root;} }
+class MockAdapter { static GAZE_FILTER_MODES_SUPPORTED=true; constructor(options){this.options=options;} attach(root){this.root=root;} }
 await mockInit.call(fakeRoot,MockAdapter);
 assert.equal(fakeRoot.oet.options.preset,'custom');
 assert.deepEqual(fakeRoot.oet.options.customCalibration,{points:25,repetitions:4});
@@ -148,7 +148,7 @@ for (const name of ['pro-anti-saccade','provo-large-print-reading','scene-viewin
   }
   visit('root');
   assert.equal(seen.size,Object.keys(s.components).length);
-  assert.equal(s.components['5'].parameters.length,name==='provo-large-print-reading'?48:45);
+  assert.equal(s.components['5'].parameters.length,name==='provo-large-print-reading'?49:46);
   for(const [key,value,type] of [['mediaPipeDelegate','CPU','string'],['operatingMode','normal','string'],['blinkDetection','true','boolean'],['recordingProfile','standard','string'],['compactData','true','boolean'],['timingDiagnostics','false','boolean'],['gazeDecimalPlaces','-1','number']]) {
     const p=s.components['5'].parameters.find(p=>p.name===key);
     assert.deepEqual([p?.value,p?.type],[value,type]);
@@ -651,7 +651,7 @@ try{
   empty.loadSdk=async()=>({calibrationPreparationMarkup:()=>''});
   await assert.rejects(()=>empty.preloadPreparation(),/Preparation guide is empty/);
 }finally{Object.assign(globalThis,savedPrepGlobals);}
-for(const s of [study,reading,pro,scene])assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('adapter.mjs?v=0.4.20'));
+for(const s of [study,reading,pro,scene])assert.ok(s.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('adapter.mjs?v=0.4.21'));
 console.log('Early shared preparation preload, atomic guide mounting, camera consent ordering and retry guards passed.');
 
 assert.equal(new OpenEyeTrackLabAdapter().options.calibrationTargetProgress,'none');
@@ -698,7 +698,7 @@ assert.equal(archiveText.join(' ').split(/\s+/).length,2745);
 assert.equal(totalPages,213);
 assert.equal(yesCount,27);
 assert.equal(fullPilot.components['5'].parameters.find(p=>p.name==='breakEveryPassages').value,'11');
-assert.ok(fullPilot.components.root.messageHandlers[0].code.includes('adapter.mjs?v=0.4.20'));
+assert.ok(fullPilot.components.root.messageHandlers[0].code.includes('adapter.mjs?v=0.4.21'));
 const blockOptions={every:11,total:55,points:9,repetitions:1,maxAttempts:2};
 assert.throws(()=>new OpenEyeTrackLabAdapter({readingBreak:{...blockOptions,every:0}}),/Invalid reading break/);
 assert.equal(new OpenEyeTrackLabAdapter().readingBreakConfig,null);
@@ -966,27 +966,40 @@ assert.throws(()=>new OpenEyeTrackLabAdapter({mediaPipeDelegate:'invalid'}),/med
 
 
 
-const filterStudy=JSON.parse(readFileSync(new URL('./templates/provo-eyelink-filter-timing.study.json',import.meta.url),'utf8'));
-const originalEyeLinkStudy=JSON.parse(readFileSync(new URL('./templates/provo-eyelink-validation.study.json',import.meta.url),'utf8'));
-for(const [template,expected] of [[filterStudy,'false'],[originalEyeLinkStudy,'true']]){
+for(const name of ['../openeyetrack-example.study.json','pro-anti-saccade.study.json','provo-large-print-reading.study.json','provo-full-reading-pilot.study.json','scene-viewing.study.json','provo-eyelink-validation.study.json','provo-eyelink-filter-timing.study.json']){
+ const template=JSON.parse(readFileSync(new URL('./templates/'+name,import.meta.url),'utf8'));
+ const expected=name.includes('filter-timing')?'none':'offline-adaptive';
  const params=Object.fromEntries(template.components['5'].parameters.map(p=>[p.name,p.value]));
- assert.equal(params.elgSmoothing,expected);assert.equal(params.gazeFiltering,expected);
- assert.equal(params.gazeModel,'gam');assert.equal(params.recordingProfile,'diagnostic');
+ assert.equal(params.elgSmoothing,undefined);assert.equal(params.gazeFiltering,expected);
+ if(name.includes('eyelink')){assert.equal(params.gazeModel,'gam');assert.equal(params.recordingProfile,'diagnostic');}
  const hook=template.components.root.messageHandlers.find(h=>h.message==='after:prepare').code;
- assert.ok(hook.includes('elgSmoothing: calibration.elgSmoothing ?? true'));
- assert.ok(hook.includes('gazeFiltering: calibration.gazeFiltering ?? true'));
+ assert.ok(hook.includes("gazeFiltering: calibration.gazeFiltering ?? '"+expected+"'"));
+ assert.ok(!hook.includes('elgSmoothing:'));
+ assert.ok(hook.includes('GAZE_FILTER_MODES_SUPPORTED'));
  for(const c of Object.values(template.components)){
   for(const id of c.children??[])assert.ok(template.components[id]);
   for(const h of c.messageHandlers??[])new AsyncFunction(h.code);
  }
 }
 assert.equal(OpenEyeTrackLabAdapter.FILTER_OPTIONS_SUPPORTED,true);
-assert.equal(new OpenEyeTrackLabAdapter().options.elgSmoothing,true);
-assert.equal(new OpenEyeTrackLabAdapter().options.gazeFiltering,true);
+assert.equal(OpenEyeTrackLabAdapter.GAZE_FILTER_MODES_SUPPORTED,true);
+assert.equal(new OpenEyeTrackLabAdapter().options.elgSmoothing,false);
+assert.equal(new OpenEyeTrackLabAdapter().options.gazeFiltering,'offline-adaptive');
+for(const mode of ['offline-adaptive','low-latency','balanced','none']){
+ const adapter=new OpenEyeTrackLabAdapter({gazeFiltering:mode});
+ assert.equal(adapter.options.gazeFiltering,mode);
+ assert.equal(adapter.options.elgSmoothing,false);
+ assert.throws(()=>assertExecutionMode({}, {gazeFiltering:mode}),/unavailable/);
+ assert.doesNotThrow(()=>assertExecutionMode({getFrameBufferDiagnostics:()=>({gazeFiltering:mode})},{gazeFiltering:mode}));
+}
+assert.throws(()=>new OpenEyeTrackLabAdapter({gazeFiltering:'false'}),/gazeFiltering/);
+assert.throws(()=>new OpenEyeTrackLabAdapter({elgSmoothing:'false'}),/Boolean/);
 for(const key of ['elgSmoothing','gazeFiltering']){
- assert.throws(()=>new OpenEyeTrackLabAdapter({[key]:'false'}),/Boolean/);
  assert.throws(()=>assertExecutionMode({}, {[key]:false}),/unavailable/);
  assert.doesNotThrow(()=>assertExecutionMode({getFrameBufferDiagnostics:()=>({[key]:false})},{[key]:false}));
 }
+assert.equal(new OpenEyeTrackLabAdapter({gazeFiltering:true}).options.elgSmoothing,true);
+assert.equal(new OpenEyeTrackLabAdapter({gazeFiltering:false}).options.elgSmoothing,true);
+assert.equal(new OpenEyeTrackLabAdapter({elgSmoothing:false}).options.gazeFiltering,true);
 assert.equal(new OpenEyeTrackLabAdapter({elgSmoothing:false,gazeFiltering:false}).options.elgSmoothing,false);
-console.log('Independent filter switches, fail-closed compatibility and matched EyeLink test templates passed.');
+console.log('Unified gaze filtering modes, legacy compatibility and template defaults passed.');

@@ -89,3 +89,6 @@ export type { BufferedFrameStats } from "../features/BufferedFrames";
 /** Exact source revision of the SDK bundle, independent of package version. */
 declare const __OET_BUILD_ID__: string;
 export const OPEN_EYE_TRACK_BUILD_ID = __OET_BUILD_ID__;
+
+export { GAZE_FILTER_MODES, offlineAdaptiveGazeFilter } from "../gaze/GazeFiltering";
+export type { GazeFilteringMode, GazeFilteringOption } from "../gaze/GazeFiltering";

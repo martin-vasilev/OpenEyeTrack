@@ -280,8 +280,19 @@ const rawMovement={x:600,y:300,confidence:0.9};
 const filterSpy={filter:()=>({gaze:{...rawMovement,x:300},outlier:true,rawDeviationPx:300})};
 const unfiltered=OpenEyeTrackRuntime.prototype.applyGazeFilter.call({options:{gazeFiltering:false}},rawMovement,filterSpy);
 if(unfiltered.gaze!==rawMovement||unfiltered.outlier!==null||unfiltered.rawDeviationPx!==null)throw Error("Disabled gaze filtering must preserve the current prediction and mark outlier assessment unavailable");
-if(OpenEyeTrackRuntime.prototype.applyGazeFilter.call({options:{}},rawMovement,filterSpy).gaze.x!==300)throw Error("Default gaze filter not applied");
+if(OpenEyeTrackRuntime.prototype.applyGazeFilter.call({options:{}},rawMovement,filterSpy).gaze!==rawMovement)throw Error("Default offline mode must preserve live prediction");
+if(OpenEyeTrackRuntime.prototype.applyGazeFilter.call({options:{gazeFiltering:true}},rawMovement,filterSpy).gaze.x!==300)throw Error("Legacy gaze filter not applied");
 if(OpenEyeTrackRuntime.prototype.applyGazeFilter.call({options:{gazeFiltering:false}},null,filterSpy)!==null)throw Error("Missing gaze must not be held");
+
+// Finalization (used by the SDK and lab.js) changes only the two analysis coordinates.
+const rawRows=[{timestamp:0,gazeXRaw:100,gazeYRaw:200,gazeX:100,gazeY:200},{timestamp:33,gazeXRaw:120,gazeYRaw:200,gazeX:120,gazeY:200},{timestamp:66,gazeXRaw:100,gazeYRaw:200,gazeX:100,gazeY:200}];
+const fixture={options:{gazeFiltering:'offline-adaptive'},recording:true,lastRecording:[],stopFrameBuffer(){},core:{stopRecording:()=>rawRows,setResultRecording(){} }};
+const finalized=OpenEyeTrackRuntime.prototype.stopRecording.call(fixture);
+if(finalized[1].gazeX>=120||finalized[1].gazeXRaw!==120||finalized[1].timestamp!==33||rawRows[1].gazeX!==120)throw Error('Offline finalization failed');
+if(JSON.stringify(OpenEyeTrackRuntime.prototype.getRecordingData.call(fixture))!==JSON.stringify(finalized))throw Error('Finalized data were not exposed for export');
+fixture.options.gazeFiltering='none';
+if(JSON.stringify(OpenEyeTrackRuntime.prototype.stopRecording.call(fixture))!==JSON.stringify(finalized))throw Error('Redundant stop changed completed recording');
+
 const {ElgFeatureSmoother}=await import('../src/features/ElgFeatureSmoother.mjs');
 const first={leftRelX:0.2,leftRelY:0.4,rightRelX:0.2,rightRelY:0.4,leftConfidence:0.9,rightConfidence:0.9};
 const moved={...first,leftRelX:0.7,rightRelX:0.7,leftRelY:0.6,rightRelY:0.6};

@@ -2,7 +2,7 @@
  * OpenEyeTrack lab.js adapter, 0.4.20 (lab.js 20.2.4 / Experiment API v1).
  * No upload endpoint is hard-coded. Records go into the host study datastore.
  */
-export const ADAPTER_VERSION = '0.4.20';
+export const ADAPTER_VERSION = '0.4.21';
 // Replaced by the preview publisher; local/stable source remains portable.
 export const ADAPTER_BUILD_ID = 'unpublished';
 // Camera delivery is a temporal QC proxy, not a measurement of illumination.
@@ -165,6 +165,7 @@ export function assertMatchingBuild(expected,actual){
 export function assertExecutionMode(runtime,options){
   const actual=runtime.getFrameBufferDiagnostics?.();
   if(options.mediaPipeDelegate==='GPU'&&actual?.mediaPipe?.requested!=='GPU')throw Error('Requested MediaPipe GPU option is unavailable in this SDK. No trials will run.');
+  if(typeof options.gazeFiltering==='string'&&actual?.gazeFiltering!==options.gazeFiltering)throw Error('Requested gazeFiltering mode '+options.gazeFiltering+' is unavailable in this SDK. No trials will run.');
   for(const key of ['elgSmoothing','gazeFiltering'])if(options[key]===false&&actual?.[key]!==false)throw Error('Requested '+key+' disabled is unavailable in this SDK. No trials will run.');
   const requested=options.elgExecution??'main';
   if(requested!=='main'&&actual?.elgExecution!==requested)throw Error('Requested ELG execution '+requested+' is unavailable in this SDK. No trials will run.');
@@ -469,12 +470,17 @@ export function headGuideHint(pose,config){
 }
 export class OpenEyeTrackLabAdapter {
   static FILTER_OPTIONS_SUPPORTED = true;
+  static GAZE_FILTER_MODES_SUPPORTED = true;
   constructor(options = {}) {
-    this.options = {sdkBase: DEFAULT_BASE, preset:'full', blinkDetection:true, elgSmoothing:true, gazeFiltering:true, calibrationTargetProgress:'none', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, requireFullscreen:false, calibrationQualityGate:true, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'progressive', customCalibration:undefined, recordingProfile:'standard', compactData:true, gazeDecimalPlaces:-1, timingDiagnostics:options.operatingMode==='dev'||options.recordingProfile==='diagnostic', ...options};
+    this.options = {sdkBase: DEFAULT_BASE, preset:'full', blinkDetection:true, calibrationTargetProgress:'none', titlePrefix:'ET:', setupTitle:'OET: Setup', chunkSize:200, requireFullscreen:false, calibrationQualityGate:true, maxValidationPx:100, maxPointErrorPx:200, maxPrecisionPx:25, maxDataLoss:0.2, maxAttempts:3, retryPreset:'progressive', customCalibration:undefined, recordingProfile:'standard', compactData:true, gazeDecimalPlaces:-1, timingDiagnostics:options.operatingMode==='dev'||options.recordingProfile==='diagnostic', ...options};
     prepareSampleExport([],this.options);
     this.cameraGate=resolveCameraGateOptions(this.options);
     this.cameraGateAttempts=[];this.cameraGateAccepted=false;this.cameraGateRuntime=null;this.cameraGateAbort=null;
-    if(typeof this.options.elgSmoothing!=='boolean'||typeof this.options.gazeFiltering!=='boolean')throw Error('elgSmoothing and gazeFiltering must be Boolean');
+    const legacy=typeof options.gazeFiltering==='boolean'||(options.gazeFiltering===undefined&&options.elgSmoothing!==undefined);
+    this.options.gazeFiltering=options.gazeFiltering===undefined?(legacy?true:'offline-adaptive'):options.gazeFiltering;
+    this.options.elgSmoothing=options.elgSmoothing===undefined?legacy:options.elgSmoothing;
+    if(typeof this.options.elgSmoothing!=='boolean')throw Error('elgSmoothing must be Boolean');
+    if(typeof this.options.gazeFiltering!=='boolean'&&!['offline-adaptive','low-latency','balanced','none'].includes(this.options.gazeFiltering))throw Error('Invalid gazeFiltering mode: choose offline-adaptive, low-latency, balanced or none');
     if(!['dual','paired'].includes(this.options.elgPreprocessing??'paired'))throw Error('Invalid elgPreprocessing');
     if(!['legacy','gam','polynomial','full_quadratic','linear'].includes(this.options.gazeModel??'legacy'))throw Error('Invalid gazeModel');
     if(!['CPU','GPU'].includes(this.options.mediaPipeDelegate??'CPU'))throw Error('Invalid mediaPipeDelegate');
@@ -685,7 +691,7 @@ export class OpenEyeTrackLabAdapter {
     button.style.cssText='padding:11px 17px;background:#172033;color:white;border:0;border-radius:9px;font:700 15px system-ui;cursor:pointer;';
     const status = node('p');
     status.setAttribute('role','status');
-    const buildLabel=node('p','OpenEyeTrack build '+String(this.sdk?.OPEN_EYE_TRACK_BUILD_ID??'unknown').slice(0,12)+' · ELG '+(this.options.elgExecution??'main')+' · '+(this.options.elgPreprocessing??'paired')+' · ELG smoothing '+(this.options.elgSmoothing?'on':'off')+' · gaze filtering '+(this.options.gazeFiltering?'on':'off'));
+    const buildLabel=node('p','OpenEyeTrack build '+String(this.sdk?.OPEN_EYE_TRACK_BUILD_ID??'unknown').slice(0,12)+' · ELG '+(this.options.elgExecution??'main')+' · '+(this.options.elgPreprocessing??'paired')+' · Gaze filtering: '+(this.options.gazeFiltering===true?'legacy':this.options.gazeFiltering===false?'none':this.options.gazeFiltering));
     buildLabel.style.cssText='font:12px monospace;color:#475569;margin:6px 0;';
     panel.append(title,buildLabel,text,privacy,guide,button,status); overlay.append(panel);
     await new Promise((resolve,reject) => {
@@ -1377,7 +1383,7 @@ export class OpenEyeTrackLabAdapter {
       const blinkEvents=this.runtime.getBlinkEvents?.()??[];
       const blinkSettings=this.runtime.getBlinkSettings?.()??null;
       const bufferedFrames=this.runtime.getBufferedFrameResults?.()??[];
-      const metadata = {cameraQualityGate:{...this.cameraGate,accepted:this.cameraGate.enabled?this.cameraGateAccepted:null,attempts:this.cameraGateAttempts},frameBuffer:this.runtime.getFrameBufferDiagnostics?.()??null,adapterVersion:ADAPTER_VERSION,adapterBuildId:ADAPTER_BUILD_ID,sdkBuildId:this.sdk.OPEN_EYE_TRACK_BUILD_ID??null,requestedMediaPipeDelegate:this.options.mediaPipeDelegate??'CPU',requestedMediaPipeMaxHz:this.options.mediaPipeMaxHz??15,requestedElgExecution:this.options.elgExecution??'main',blinkSettings,prolificId:this.prolificId,readingBreakSettings:this.readingBreakConfig,readingBreakEvents:this.readingBreakEvents,incompleteReason:this.incompleteReason,headSettings:this.headConfig,headEvents:this.headEvents,headReferenceDistance:this.headReferenceDistance??null,driftSettings:this.driftConfig,driftSlots:this.driftSlot,driftChecks:this.driftCounter,fullscreenRequired:this.options.requireFullscreen,fullscreenEnteredByStudy:this.enteredFullscreen,sampleSchema:sampleExport.schema,recordingSettings:{elgSmoothing:this.options.elgSmoothing,gazeFiltering:this.options.gazeFiltering,samplingStrategy:this.runtime.getFrameBufferDiagnostics?.()?.samplingStrategy??this.options.samplingStrategy??'camera',operatingMode:this.options.operatingMode,blinkDetection:this.options.blinkDetection,recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
+      const metadata = {cameraQualityGate:{...this.cameraGate,accepted:this.cameraGate.enabled?this.cameraGateAccepted:null,attempts:this.cameraGateAttempts},frameBuffer:this.runtime.getFrameBufferDiagnostics?.()??null,adapterVersion:ADAPTER_VERSION,adapterBuildId:ADAPTER_BUILD_ID,sdkBuildId:this.sdk.OPEN_EYE_TRACK_BUILD_ID??null,requestedMediaPipeDelegate:this.options.mediaPipeDelegate??'CPU',requestedMediaPipeMaxHz:this.options.mediaPipeMaxHz??15,requestedElgExecution:this.options.elgExecution??'main',blinkSettings,prolificId:this.prolificId,readingBreakSettings:this.readingBreakConfig,readingBreakEvents:this.readingBreakEvents,incompleteReason:this.incompleteReason,headSettings:this.headConfig,headEvents:this.headEvents,headReferenceDistance:this.headReferenceDistance??null,driftSettings:this.driftConfig,driftSlots:this.driftSlot,driftChecks:this.driftCounter,fullscreenRequired:this.options.requireFullscreen,fullscreenEnteredByStudy:this.enteredFullscreen,sampleSchema:sampleExport.schema,recordingSettings:{elgSmoothing:this.options.elgSmoothing,gazeFiltering:this.options.gazeFiltering,gazeFilteringDetails:this.runtime.getFrameBufferDiagnostics?.()?.gazeFilteringDetails??null,samplingStrategy:this.runtime.getFrameBufferDiagnostics?.()?.samplingStrategy??this.options.samplingStrategy??'camera',operatingMode:this.options.operatingMode,blinkDetection:this.options.blinkDetection,recordingProfile:this.options.recordingProfile,compactData:this.options.compactData,gazeDecimalPlaces:this.options.gazeDecimalPlaces,timingDiagnostics:this.options.timingDiagnostics},sdkApi:'1',sdkBase:this.base,sessionId:this.sessionId,setup:this.setupResult,validation:this.validation,calibrationAttempts:this.attempts,calibrationProtocol:{initial:calibrationProtocolForAttempt(this.options,1),retryPreset:this.options.retryPreset,accepted:this.attempts.find(a=>a.accepted)?.protocol??null},calibrationGate:{enabled:this.options.calibrationQualityGate,accepted:this.attempts.some(a=>a.accepted),passed:this.attempts.find(a=>a.accepted)?.passed??null,bypassed:this.attempts.some(a=>a.qualityGateBypassed),maxValidationPx:this.options.maxValidationPx,maxPointErrorPx:this.options.maxPointErrorPx,maxPrecisionPx:this.options.maxPrecisionPx,maxDataLoss:this.options.maxDataLoss,maxAttempts:this.options.maxAttempts},acceptedGeometry:this.acceptedGeometry,camera:this.camera,benchmark:this.sdk.summarizeRecordingBenchmark(samples),viewport:[innerWidth,innerHeight],devicePixelRatio,crossOriginIsolated:window.crossOriginIsolated,timeOrigin:performance.timeOrigin};
       this.result = {metadata,samples,messages,markers:this.markers,blinkEvents};
       // Commit before root completion, so native lab.js transmit / JATOS
       // export sees gaze records in the same data array as behavioural rows.
