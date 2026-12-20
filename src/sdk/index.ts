@@ -92,3 +92,6 @@ export const OPEN_EYE_TRACK_BUILD_ID = __OET_BUILD_ID__;
 
 export { GAZE_FILTER_MODES, offlineAdaptiveGazeFilter } from "../gaze/GazeFiltering";
 export type { GazeFilteringMode, GazeFilteringOption } from "../gaze/GazeFiltering";
+
+export { LIGHTING_QUALITY_VERSION, LIGHTING_SETTINGS } from "../qc/LightingQuality";
+export type { LightingCheck, LightingCheckAttempt, LightingQualityData, LightingReading, LightingRecording, LightingRecordingSummary, LightingSummary, LightingWindow } from "../qc/LightingQuality";

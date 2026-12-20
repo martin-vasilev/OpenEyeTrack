@@ -29,6 +29,9 @@ jobs:
       - name: Gaze filter mode tests
         run: node --experimental-strip-types scripts/gaze-filtering.test.mjs
 
+      - name: Lighting quality tests
+        run: node --experimental-strip-types scripts/lighting-quality.test.mjs
+
       - name: Independent camera acquisition tests
         run: node scripts/acquisition-benchmark.test.mjs
 

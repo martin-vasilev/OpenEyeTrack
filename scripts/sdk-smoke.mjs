@@ -286,8 +286,10 @@ if(OpenEyeTrackRuntime.prototype.applyGazeFilter.call({options:{gazeFiltering:fa
 
 // Finalization (used by the SDK and lab.js) changes only the two analysis coordinates.
 const rawRows=[{timestamp:0,gazeXRaw:100,gazeYRaw:200,gazeX:100,gazeY:200},{timestamp:33,gazeXRaw:120,gazeYRaw:200,gazeX:120,gazeY:200},{timestamp:66,gazeXRaw:100,gazeYRaw:200,gazeX:100,gazeY:200}];
-const fixture={options:{gazeFiltering:'offline-adaptive'},recording:true,lastRecording:[],stopFrameBuffer(){},core:{stopRecording:()=>rawRows,setResultRecording(){} }};
+let lightingStops=0;
+const fixture={options:{gazeFiltering:'offline-adaptive'},recording:true,lastRecording:[],stopLightingMonitoring(){lightingStops++;},stopFrameBuffer(){},core:{stopRecording:()=>rawRows,setResultRecording(){} }};
 const finalized=OpenEyeTrackRuntime.prototype.stopRecording.call(fixture);
+if(lightingStops!==1)throw Error('Lighting monitoring not finalized with recording');
 if(finalized[1].gazeX>=120||finalized[1].gazeXRaw!==120||finalized[1].timestamp!==33||rawRows[1].gazeX!==120)throw Error('Offline finalization failed');
 if(JSON.stringify(OpenEyeTrackRuntime.prototype.getRecordingData.call(fixture))!==JSON.stringify(finalized))throw Error('Finalized data were not exposed for export');
 fixture.options.gazeFiltering='none';

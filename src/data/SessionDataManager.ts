@@ -1,3 +1,4 @@
+import type { LightingQualityData } from "../qc/LightingQuality";
 import type { EyeHeadFeatures } from "../features/EyeHeadFeatures";
 import { TIMESTAMP_BASIS, monotonicToUnixMs, unixNowMs } from "../core/SessionClock";
 
@@ -22,6 +23,8 @@ export interface ValidationPointRecord {
 
 export class SessionDataManager {
   private recordingConfiguration:unknown=null;
+  private lightingQualityProvider:(()=>LightingQualityData)|null=null;
+  setLightingQualityProvider(provider:()=>LightingQualityData):void{this.lightingQualityProvider=provider;}
   private cameraSettings:MediaTrackSettings|null=null;
   private calibrationSummaries:unknown[]=[];
   private validationSummaries:unknown[]=[];
@@ -120,6 +123,7 @@ export class SessionDataManager {
   sessionMetadataJson():string{return JSON.stringify({
     format:"OpenEyeTrack session metadata",formatVersion:2,
     recordingConfiguration:this.recordingConfiguration,cameraSettings:this.cameraSettings,
+    lightingQuality:this.lightingQualityProvider?.()??null,
     calibrationSummaries:this.calibrationSummaries,validationSummaries:this.validationSummaries,
     sessionStartedUnixMs:this.sessionStartedUnixMs,timestampBasis:TIMESTAMP_BASIS,
     performanceTimeOriginUnixMs:performance.timeOrigin,

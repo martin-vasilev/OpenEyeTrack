@@ -36,6 +36,8 @@ import {
 import { cloneLandmarks } from "./HeadPositioning";
 import { headPoseDistance } from "../qc/CalibrationHeadPose";
 import { BLINK_SETTINGS, EarBlinkDetector, computeEyeAspectRatios } from "../qc/EarBlinkDetector";
+import { LIGHTING_QUALITY_VERSION, LIGHTING_SETTINGS, LightingSampler, LightingWindows, summarizeLighting, summarizeLightingRecording, type LightingReading, type LightingCheck, type LightingCheckAttempt, type LightingQualityData, type LightingRecording } from "../qc/LightingQuality";
+import { showLightingCheck } from "./LightingCheckUI";
 
 export interface OpenEyeTrackMessage {
   timestamp: number;
@@ -94,6 +96,10 @@ export interface OpenEyeTrackRuntimeOptions extends OpenEyeTrackRecordingOptions
   recordDiagnostics?: boolean;
   /** Diagnostic-only EAR on fresh MediaPipe results; default true. */
   blinkDetection?: boolean;
+  /** Advisory lighting check in the default setup UI; default true. */
+  lightingCheck?: boolean;
+  /** Opt-in numerical lighting monitoring during recording; default false. */
+  continuousLightingMonitoring?: boolean;
   /** Optional local-only representative mesh for between-trial head realignment. */
   retainCalibrationFaceReference?: boolean;
   /**
@@ -503,6 +509,13 @@ export class OpenEyeTrackRuntime {
   private config: CalibrationConfig;
   private lastRecording: EyeTrackingSample[] = [];
   private messages: OpenEyeTrackMessage[] = [];
+  private lightingMonitorEnabled = false;
+  private lightingChecks: LightingCheckAttempt[] = [];
+  private lightingRecordings: LightingRecording[] = [];
+  private lightingBaseline: number|null = null;
+  private lightingTimer: number|null = null;
+  private lightingCheckAbort: AbortController|null = null;
+  private lightingWindows: LightingWindows|null = null;
 
   constructor(private readonly options: OpenEyeTrackRuntimeOptions) {
     this.automaticRecordingStrategy=options.frameAcquisition===undefined&&options.samplingStrategy===undefined&&(options.elgExecution===undefined||options.elgExecution==="main")&&options.frameBufferOverflow!=="drop-newest";
@@ -554,6 +567,8 @@ export class OpenEyeTrackRuntime {
     this.elgWorker=(options.elgExecution==="worker"||options.elgExecution==="hybrid"||options.elgExecution==="hybrid-pipeline")?new ElgWorkerClient(options.assetBaseUrl!==undefined||options.assets?.baseUrl!==undefined||options.assets?.elgWorkerUrl!==undefined?this.assets.elgWorkerUrl:null,this.assets.elgModelUrl,this.assets.ortWasmBaseUrl,options.elgPreprocessing??"paired",options.elgSmoothing??false):null;
     this.config = cloneConfig(options.calibrationConfig ?? defaultCalibrationConfig());
     this.sessionData = options.sessionData ?? new SessionDataManager();
+    this.lightingMonitorEnabled = options.continuousLightingMonitoring === true;
+    this.sessionData.setLightingQualityProvider(() => this.getLightingQualityData());
     this.core = new OpenEyeTrack(options.video, {mode:this.mode,recordingProfile:this.recordingProfile});
     this.updateRecordingMetadata();
     this.blinkDetector = options.blinkDetection === false ? null : new EarBlinkDetector();
@@ -602,6 +617,7 @@ export class OpenEyeTrackRuntime {
       const settings = await this.core.start(config);
       this.sessionData.setCameraSettings(settings);
       this.connected = true;
+      this.lightingBaseline = null;
       this.blinkDetector?.reset();
       this.lastBlinkResultId = null;
       this.core.setBlinkObservation(this.blinkDetector?.getObservation()??null);
@@ -611,6 +627,8 @@ export class OpenEyeTrackRuntime {
     }
     if (this.animationId !== null) cancelAnimationFrame(this.animationId);
     this.animationId = null;
+    this.lightingCheckAbort?.abort();
+    this.stopLightingMonitoring();
     this.stopFrameBuffer();
     this.disposeWarmStream();
     this.connected = false;
@@ -751,6 +769,7 @@ export class OpenEyeTrackRuntime {
         () => this.detectedFaces
       );
 
+      if(this.options.lightingCheck !== false && !await this.runLightingCheck())throw new OpenEyeTrackSetupCancelledError();
       const baselineFace = cloneLandmarks(this.latestFace);
       if (!baselineFace) throw new Error("Could not capture a neutral face reference for calibration.");
 
@@ -839,7 +858,70 @@ export class OpenEyeTrackRuntime {
     this.core.setBlinkObservation(this.blinkDetector?.getObservation()??null);
     this.core.startRecording();
     this.recording = true;
-    try{this.startFrameBuffer();}catch(error){this.stopRecording();throw error;}
+    try{this.startFrameBuffer();this.startLightingMonitoring();}catch(error){this.stopRecording();throw error;}
+  }
+
+  /** No pixel arrays, frame references or facial landmarks are exported. */
+  getLightingQualityData(): LightingQualityData {
+    return {version:LIGHTING_QUALITY_VERSION,monitoringEnabled:this.lightingMonitorEnabled,intervalMs:LIGHTING_SETTINGS.monitoringIntervalMs,windowMs:LIGHTING_SETTINGS.windowMs,
+      checks:this.lightingChecks.map(c=>({...c})),recordings:this.lightingRecordings.map(r=>({...r,summary:summarizeLightingRecording(r.windows),windows:r.windows.map(w=>({...w}))}))};
+  }
+  getContinuousLightingMonitoring():boolean{return this.lightingMonitorEnabled;}
+  setContinuousLightingMonitoring(enabled:boolean):void {
+    if(this.recording)throw new Error("Lighting monitoring cannot change during recording.");
+    this.lightingMonitorEnabled=enabled;
+  }
+  private lightingSample(sampler:LightingSampler):LightingReading|null {
+    if(!this.connected||document.hidden||this.detectedFaces!==1||!this.latestFace||!this.latestFeatures||
+      this.lastLandmarkAcquired===null||performance.now()-this.lastLandmarkAcquired>LIGHTING_SETTINGS.maxLandmarkAgeMs)return null;
+    const f=this.latestFeatures;
+    return sampler.sample(this.options.video,this.latestFace,f.headYaw,f.headPitch,f.headRoll);
+  }
+  /** Setup measurement is advisory; missing observations are not a poor-lighting score. */
+  async measureLighting(signal?:AbortSignal):Promise<LightingCheck> {
+    if(!this.connected)throw new Error("Start the camera before checking lighting.");
+    const sampler=new LightingSampler(),started=performance.now(),readings:LightingReading[]=[];
+    let attempted=0;
+    for(let slot=0;slot<LIGHTING_SETTINGS.setupSlots;slot++){
+      if(signal?.aborted)break;
+      const wait=started+slot*LIGHTING_SETTINGS.setupIntervalMs-performance.now();
+      if(wait>0)await new Promise<void>(resolve=>setTimeout(resolve,wait));
+      if(signal?.aborted||!this.connected)break;
+      if(performance.now()-started>LIGHTING_SETTINGS.setupSlots*LIGHTING_SETTINGS.setupIntervalMs)break;
+      attempted++;const r=this.lightingSample(sampler);if(r)readings.push(r);
+    }
+    return {startedUnixMs:performance.timeOrigin+started,endedUnixMs:performance.timeOrigin+performance.now(),...summarizeLighting(readings,LIGHTING_SETTINGS.setupSlots,attempted)};
+  }
+  /** Returns false when the participant cancels. Low scores never block calibration. */
+  async runLightingCheck():Promise<boolean>{
+    if(!this.connected)throw new Error("Start the camera before checking lighting.");
+    if(this.lightingCheckAbort)throw new Error("A lighting check is already running.");
+    const controller=new AbortController();this.lightingCheckAbort=controller;
+    try{
+      return await showLightingCheck(this.options.video,signal=>this.measureLighting(signal),attempt=>{
+        this.lightingChecks.push(attempt);
+        if(attempt.decision==="continue")this.lightingBaseline=attempt.coverage>=LIGHTING_SETTINGS.minimumSetupCoverage?attempt.eyeMedian:null;
+      },controller.signal);
+    }finally{if(this.lightingCheckAbort===controller)this.lightingCheckAbort=null;}
+  }
+  private startLightingMonitoring():void {
+    if(!this.lightingMonitorEnabled)return;
+    const sampler=new LightingSampler();
+    const windows=new LightingWindows(performance.timeOrigin+performance.now(),this.lightingBaseline);
+    this.lightingWindows=windows;this.lightingRecordings.push(windows.recording);
+    const tick=()=>{
+      if(!this.recording||this.lightingWindows!==windows)return;
+      windows.observe(performance.timeOrigin+performance.now(),this.lightingSample(sampler));
+      const elapsed=performance.timeOrigin+performance.now()-windows.recording.startedUnixMs;
+      const step=LIGHTING_SETTINGS.monitoringIntervalMs;
+      const next=(Math.floor(elapsed/step)+1)*step+step/2;
+      this.lightingTimer=window.setTimeout(tick,Math.max(0,next-elapsed));
+    };
+    this.lightingTimer=window.setTimeout(tick,LIGHTING_SETTINGS.monitoringIntervalMs/2);
+  }
+  private stopLightingMonitoring():void {
+    if(this.lightingTimer!==null){clearTimeout(this.lightingTimer);this.lightingTimer=null;}
+    this.lightingWindows?.finish(performance.timeOrigin+performance.now());this.lightingWindows=null;
   }
 
   /** Wait for newly recorded, finite gaze rather than camera delivery alone. */
@@ -855,6 +937,7 @@ export class OpenEyeTrackRuntime {
 
   /** Stop accepting frames, then finish all retained frames before closing the recording. */
   async finishRecording():Promise<EyeTrackingSample[]>{
+    this.stopLightingMonitoring();
     if(this.resultDriven&&this.bufferEnabled){
       this.bufferFinishing=true;
       if(this.activeFrameAcquisition==="stream-worker"){this.haltStream();await this.streamDone;}
@@ -868,6 +951,7 @@ export class OpenEyeTrackRuntime {
   }
   stopRecording(): EyeTrackingSample[] {
     if(!this.recording)return [...this.lastRecording];
+    this.stopLightingMonitoring();
     this.stopFrameBuffer();
     this.blinkDetector?.stopRecording();
     const samples = this.core.stopRecording();

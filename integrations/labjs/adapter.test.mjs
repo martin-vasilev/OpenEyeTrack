@@ -46,10 +46,11 @@ const adapter = new OpenEyeTrackLabAdapter({chunkSize:2,timingDiagnostics:false}
 const events=[], records=[];
 const samples=[{timestamp:1,eyeAspectRatioLeft:.3,eyeAspectRatioRight:.29,blink:false,blinkState:'open',blinkId:null,blinkObservationId:1,blinkObservationTimestampMs:1,blinkObservationAgeMs:0},{timestamp:2},{timestamp:3}];
 const blinkEvents=[{id:1,type:'blink_candidate',onsetMs:100,offsetMs:240,durationMs:140,closedObservations:2}];
+const lightingWindows=[{startUnixMs:1000,endUnixMs:11000,meanLqi:80,coverage:.9},{startUnixMs:11000,endUnixMs:21000,meanLqi:null,coverage:0}];
 adapter.runtime={
   hasCalibration:()=>true, clearMessages(){events.length=0;}, setRecordingState(){},
   sendMessage(message){events.push({message});}, setTrial(id){this.trial=id;},
-  stopRecording(){}, async drain(){}, getRecordingData:()=>samples, getMessages:()=>events, getBlinkEvents:()=>blinkEvents,getBlinkSettings:()=>({baselineReady:true,baselineLeft:.3}),close(){}
+  stopRecording(){}, async drain(){}, getRecordingData:()=>samples, getMessages:()=>events, getBlinkEvents:()=>blinkEvents,getBlinkSettings:()=>({baselineReady:true,baselineLeft:.3}),getLightingQualityData:()=>({version:1,monitoringEnabled:true,checks:[],recordings:[{startedUnixMs:1000,endedUnixMs:21000,windows:lightingWindows,summary:{meanLqi:80,coverage:.45}}]}),close(){}
 };
 adapter.sdk={summarizeRecordingBenchmark:()=>({effectiveHz:29})};
 const a=mk('ET: Target'), b=mk('ET: Target'), skip=mk('Instructions');
@@ -66,6 +67,10 @@ assert.equal(records.filter(r=>r.oet_record_type==='samples').length,2);
 const exportedMeta=JSON.parse(records.find(r=>r.oet_record_type==='metadata').oet_payload);
 assert.equal(exportedMeta.sampleSchema.version,2);
 assert.equal(exportedMeta.blinkSettings.baselineReady,true);
+assert.equal(exportedMeta.lightingQuality.recordings[0].windowCount,2);
+assert.equal(exportedMeta.lightingQuality.recordings[0].windows,undefined);
+assert.deepEqual(JSON.parse(records.find(r=>r.oet_record_type==='lighting_windows').oet_payload),lightingWindows.map(w=>({...w,recording:1})));
+assert.ok(!exportedMeta.sampleSchema.columns.includes('meanLqi'));
 assert.deepEqual(JSON.parse(records.find(r=>r.oet_record_type==='blinks').oet_payload),blinkEvents);
 assert.ok(exportedMeta.sampleSchema.columns.includes('eyeAspectRatioLeft'));
 assert.ok(exportedMeta.sampleSchema.columns.includes('blinkObservationTimestampMs'));
@@ -148,7 +153,7 @@ for (const name of ['pro-anti-saccade','provo-large-print-reading','scene-viewin
   }
   visit('root');
   assert.equal(seen.size,Object.keys(s.components).length);
-  assert.equal(s.components['5'].parameters.length,name==='provo-large-print-reading'?49:46);
+  assert.equal(s.components['5'].parameters.length,name==='provo-large-print-reading'?51:48);
   for(const [key,value,type] of [['mediaPipeDelegate','CPU','string'],['operatingMode','normal','string'],['blinkDetection','true','boolean'],['recordingProfile','standard','string'],['compactData','true','boolean'],['timingDiagnostics','false','boolean'],['gazeDecimalPlaces','-1','number']]) {
     const p=s.components['5'].parameters.find(p=>p.name===key);
     assert.deepEqual([p?.value,p?.type],[value,type]);
@@ -1003,3 +1008,18 @@ assert.equal(new OpenEyeTrackLabAdapter({gazeFiltering:false}).options.elgSmooth
 assert.equal(new OpenEyeTrackLabAdapter({elgSmoothing:false}).options.gazeFiltering,true);
 assert.equal(new OpenEyeTrackLabAdapter({elgSmoothing:false,gazeFiltering:false}).options.elgSmoothing,false);
 console.log('Unified gaze filtering modes, legacy compatibility and template defaults passed.');
+
+// Advisory lighting check by default, opt-in low-rate monitoring, Boolean Builder options.
+assert.equal(new OpenEyeTrackLabAdapter().options.lightingCheck,true);
+assert.equal(new OpenEyeTrackLabAdapter().options.continuousLightingMonitoring,false);
+assert.equal(new OpenEyeTrackLabAdapter({lightingCheck:false,continuousLightingMonitoring:true}).options.continuousLightingMonitoring,true);
+for(const key of ['lightingCheck','continuousLightingMonitoring'])assert.throws(()=>new OpenEyeTrackLabAdapter({[key]:'true'}),/Boolean/);
+for(const template of [study,pro,reading,scene,fullPilot,loadTemplate('provo-eyelink-validation'),loadTemplate('provo-eyelink-filter-timing')]){
+  const params=Object.fromEntries(template.components['5'].parameters.map(p=>[p.name,p]));
+  assert.equal(params.lightingCheck.value,'true');assert.equal(params.lightingCheck.type,'boolean');
+  assert.equal(params.continuousLightingMonitoring.value,'false');assert.equal(params.continuousLightingMonitoring.type,'boolean');
+  assert.ok(template.components.root.messageHandlers.find(h=>h.message==='after:prepare').code.includes('continuousLightingMonitoring: calibration.continuousLightingMonitoring ?? false'));
+}
+assert.throws(()=>assertExecutionMode({}, {continuousLightingMonitoring:true}),/lighting monitoring/);
+assert.doesNotThrow(()=>assertExecutionMode({getContinuousLightingMonitoring:()=>true},{continuousLightingMonitoring:true}));
+console.log('Lighting setup and continuous monitoring option checks passed.');

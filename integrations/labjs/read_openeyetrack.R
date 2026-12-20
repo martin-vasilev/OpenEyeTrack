@@ -54,7 +54,7 @@ read_openeyetrack <- function(path) {
     session <- list(metadata = meta, samples = samples_df, sample_rows = samples,
                     behavior = d[!is_record, , drop = FALSE], records = records,
                     markers = flatten("markers"), messages = flatten("messages"),
-                    blinks = flatten("blinks"))
+                    blinks = flatten("blinks"), lighting_windows = flatten("lighting_windows"))
     result <- c(result, setNames(list(session), id))
   }
   result
