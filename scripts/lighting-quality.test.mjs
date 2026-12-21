@@ -1,4 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync, existsSync } from 'node:fs';
+import { createContext, runInContext } from 'node:vm';
+import { createRequire } from 'node:module';
+import { dirname, join, basename } from 'node:path';
+import { resolveLightingTesterFileset } from '../src/qc/LightingTesterMediaPipe.ts';
 import { lightingAdvice } from '../src/qc/LightingAdvice.ts';
 import { patchStats, scoreLighting, summarizeLighting, LightingWindows, LightingSampler } from '../src/qc/LightingQuality.ts';
 const hist=new Uint32Array(256);hist[50]=10;hist[100]=60;hist[180]=30;
@@ -58,3 +63,15 @@ assert.equal(sampler.sample(v,face,0,0,0),null);
 v.currentTime=2;assert.equal(sampler.sample(v,face,45,0,0),null);
 assert.equal(reads,1);
 console.log('Lighting statistics, score, coverage, missing observations, recording windows and local sampler passed.');
+
+// Reproduce the document-loader contract: MediaPipe inserts a classic script,
+// not an ES module. The selected installed loader must define ModuleFactory.
+const fileset=await resolveLightingTesterFileset('https://example.test/OpenEyeTrack/dev/lighting-tester.html?v=fixed');
+assert.match(fileset.wasmLoaderPath,/^https:\/\/example\.test\/OpenEyeTrack\/dev\/mediapipe\/wasm\/vision_wasm(?:_nosimd)?_internal\.js$/);
+const require=createRequire(import.meta.url);
+const wasmDir=join(dirname(require.resolve('@mediapipe/tasks-vision')),'wasm');
+const browserGlobal=createContext({});
+runInContext(readFileSync(join(wasmDir,basename(fileset.wasmLoaderPath)),'utf8'),browserGlobal);
+assert.equal(typeof browserGlobal.ModuleFactory,'function');
+assert.ok(existsSync(join(wasmDir,basename(fileset.wasmBinaryPath))));
+console.log('Standalone lighting tester classic-script loader exposes ModuleFactory.');

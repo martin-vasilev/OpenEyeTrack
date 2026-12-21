@@ -1,4 +1,5 @@
-import { FaceLandmarker, FilesetResolver } from "@mediapipe/tasks-vision";
+import { FaceLandmarker } from "@mediapipe/tasks-vision";
+import { resolveLightingTesterFileset } from "./qc/LightingTesterMediaPipe";
 import { extractEyeHeadFeatures } from "./features/EyeHeadFeatures";
 import { computeEyeAspectRatios } from "./qc/EarBlinkDetector";
 import { LIGHTING_QUALITY_VERSION, LightingSampler, summarizeLighting, type LightingReading, type LightingPatchStats } from "./qc/LightingQuality";
@@ -155,7 +156,7 @@ connect.onclick=async()=>{
     stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{...(deviceId?{deviceId:{exact:deviceId}}:{}),width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}}});
     video.srcObject=stream;await video.play();
     const base=new URL("./",location.href);
-    const fileset=await FilesetResolver.forVisionTasks(new URL("mediapipe/wasm/",base).href.replace(/\/$/,""),true);
+    const fileset=await resolveLightingTesterFileset(location.href);
     model=await FaceLandmarker.createFromOptions(fileset,{baseOptions:{modelAssetPath:new URL("models/face_landmarker.task",base).href,delegate:"CPU"},runningMode:"VIDEO",numFaces:1,outputFaceBlendshapes:false,outputFacialTransformationMatrixes:true,minFaceDetectionConfidence:.5,minFacePresenceConfidence:.5,minTrackingConfidence:.5});
     sampler=new LightingSampler();lastMedia=-1;lastDetectionTs=-1;recent=[];
     cameraSettings=stream.getVideoTracks()[0].getSettings();
