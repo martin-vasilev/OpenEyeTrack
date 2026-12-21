@@ -70,24 +70,37 @@ It uses the same version-1 LightingSampler, face model, head feature extraction,
 pose limits and four image regions as the advisory OpenEyeTrack setup check,
 but does not initialize gaze estimation/ELG, calibration or the experiment SDK.
 
-Connect the camera and let exposure settle for a few seconds. For a 30-second
-camera-motion test, keep illumination unchanged: hold still for 0–10 s, gently
-move the camera during 10–20 s, and return to the starting position for 20–30 s.
-Download the CSV and JSON (which includes manual event labels and session
-metadata). With the optional video checkbox enabled, also download the
-local, silent clip. No video or data is automatically uploaded. Share the
-identifiable video only with appropriate consent. Video start/stop offsets
-are approximate browser timestamps, not hardware frame synchronisation.
+Connect the camera and let exposure settle for a few seconds. The default guided
+lighting test records 60 seconds: normal lighting, reduced lighting, strong
+frontal lighting, side lighting, backlighting, and return to normal lighting
+(10 seconds each). Keep the camera and face stationary and change only the
+lighting at the phase transitions. Use a manual event marker to document when
+a light actually changes or when a condition cannot be reproduced. The
+optional 30-second camera-motion protocol retains the previous baseline,
+movement and recovery phases, with illumination held as constant as possible.
 
-The tester targets 10 numeric observations per second (300 slots) and logs
-missed or invalid slots separately from low scores. It calculates raw LQI and
-the same four component scores, records per-region luminance quantiles and
-clipping, camera position/pose, eye aspect ratios and reported exposure
-settings when available. The two-second running median is diagnostic only
-and does not change the current OET score. Face detection is sampled at the
-diagnostic rate on CPU rather than following the production inference
-pipeline. There is no gaze-accuracy ground truth.
+The tester targets 10 numeric observations per second (600 or 300 slots).
+The original LQI and the experimental candidate use the same four component
+measurements, with weights of 25/40/15/20 and 35/20/25/20 respectively
+(exposure/uniformity/contrast/clipping). Eye-image quality excludes uniformity
+and normalizes the other candidate weights to sum to one. These scores are
+displayed as 2-second trailing medians; raw and smoothed values are exported.
+Advisory instructions require a persistent replacement condition for two
+seconds, and baseline-relative pose cues are separate from lighting advice.
+Pose thresholds (7 degrees or 5% frame width/height) are provisional and
+not a gaze-accuracy gate. The main OpenEyeTrack score remains unchanged.
 
-Repeat with stationary camera/face and changed lighting to distinguish
-movement sensitivity, auto-exposure and changes in illumination. The index is
-experimental and camera-relative, not a measure in lux or gaze accuracy.
+Download the CSV and JSON (which includes phase summaries, protocol metadata,
+manual event labels and recording settings). With the optional video checkbox
+enabled, also download the local silent clip. Nothing is automatically
+uploaded. Share identifiable video only with appropriate consent. Video
+start/stop offsets are approximate browser timestamps, not hardware frame
+synchronisation.
+
+The tester retains the original image-region quantiles, clipping, camera
+position/pose, eye aspect ratios, timing, reported exposure settings and
+invalid-observation logging. Face detection runs at the diagnostic rate
+on CPU, not the production inference pipeline. No score measures illuminance,
+directly identifies backlighting, or establishes gaze accuracy. Compare
+against gaze validation error under varied lighting before adopting a new
+production score or threshold.
