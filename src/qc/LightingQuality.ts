@@ -35,6 +35,7 @@ function quantile(x:number[],p:number):number|null {
   return sorted[k]+(sorted[Math.ceil(i)]-sorted[k])*(i-k);
 }
 export interface PatchStats {p10:number; median:number; p90:number; dark:number; bright:number}
+export type LightingPatchStats = readonly [PatchStats, PatchStats, PatchStats, PatchStats];
 /** The input exists only during this call; output contains five numeric statistics. */
 export function patchStats(hist:Uint32Array):PatchStats|null {
   const count=hist.reduce((a,b)=>a+b,0);
@@ -123,7 +124,7 @@ export class LightingSampler {
   private ctx:CanvasRenderingContext2D|null=null;
   private lastVideoTime=-1;
   reset(){this.lastVideoTime=-1;}
-  sample(video:HTMLVideoElement,face:Landmark[],yaw:number|null,pitch:number|null,roll:number|null):LightingReading|null {
+  sample(video:HTMLVideoElement,face:Landmark[],yaw:number|null,pitch:number|null,roll:number|null,onPatchStats?:(stats:LightingPatchStats)=>void):LightingReading|null {
     const w=video.videoWidth,h=video.videoHeight;
     if(video.readyState<2||!w||!h||!Number.isFinite(video.currentTime)||video.currentTime===this.lastVideoTime)return null;
     this.lastVideoTime=video.currentTime;
@@ -164,7 +165,9 @@ export class LightingSampler {
         }
         const s=patchStats(hist);if(!s)return null;stats.push(s);
       }
-      return scoreLighting(stats[0],stats[1],stats[2],stats[3]);
+      const reading=scoreLighting(stats[0],stats[1],stats[2],stats[3]);
+      onPatchStats?.([stats[0],stats[1],stats[2],stats[3]]);
+      return reading;
     }catch{return null;}
     finally {ctx.clearRect(0,0,2*PATCH_W,2*PATCH_H);}
   }

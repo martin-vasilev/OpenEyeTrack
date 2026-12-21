@@ -8,7 +8,8 @@ export default defineConfig(({ command }) => {
   const input: Record<string, string> = {
     main: resolve(__dirname, "index.html"),
     acquisitionBenchmark: resolve(__dirname, "acquisition-benchmark.html"),
-    pixelBenchmark: resolve(__dirname, "pixel-benchmark.html")
+    pixelBenchmark: resolve(__dirname, "pixel-benchmark.html"),
+    lightingTester: resolve(__dirname, "lighting-tester.html")
   };
 
   if (existsSync(diagnostics)) input.diagnostics = diagnostics;

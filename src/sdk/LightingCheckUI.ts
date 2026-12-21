@@ -1,3 +1,4 @@
+import { lightingAdvice } from "../qc/LightingAdvice";
 import { LIGHTING_SETTINGS, type LightingCheck, type LightingCheckAttempt } from "../qc/LightingQuality";
 
 /** Self-contained advisory setup screen. Uses only the existing, local camera stream. */
@@ -52,16 +53,12 @@ export async function showLightingCheck(
       if(closed)return;
       if(!result||result.coverage<LIGHTING_SETTINGS.minimumSetupCoverage||result.meanLqi===null){
         summary.textContent="Lighting could not be reliably assessed";summary.style.color="#92400e";
-        advice.textContent="Keep your face centred and visible, then check again. You can continue if needed.";
+        advice.textContent="Centre your whole face and both eyes, face the camera, and hold still for a few seconds. If your face is dark, use a soft light in front of you. Check again; you can continue if needed.";
       }else{
-        const score=Math.round(result.meanLqi),warnings:string[]=[];
+        const score=Math.round(result.meanLqi);
         summary.textContent=`Lighting quality: ${score} / 100 (experimental)`;
         summary.style.color=score>=75?"#087f5b":"#92400e";
-        if((result.meanExposure??100)<75)warnings.push("Improve lighting in front of your face; avoid strong backlighting.");
-        if((result.meanUniformity??100)<75)warnings.push("Move the light towards the centre so both sides of your face are evenly illuminated.");
-        if((result.meanContrastQuality??100)<75)warnings.push("Make sure your eyes are clearly visible and the camera is in focus.");
-        if((result.meanClippingQuality??100)<75)warnings.push("Avoid harsh light, deep shadows and reflections around your eyes.");
-        advice.textContent=warnings.join(" ")||"Lighting looks suitable. Keep the same conditions during the study.";
+        advice.textContent=lightingAdvice(result).join(" ");
         details.replaceChildren();
         for(const [name,value] of [["Exposure",result.meanExposure],["Even illumination",result.meanUniformity],["Eye detail",result.meanContrastQuality],["Clipping / glare",result.meanClippingQuality]] as const){
           const item=document.createElement("div");item.className="metric";

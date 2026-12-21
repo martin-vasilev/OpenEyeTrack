@@ -61,3 +61,33 @@ Use Node.js 22, a modern desktop browser with webcam access, WebAssembly and wor
 ## Licence and contribution
 
 OpenEyeTrack is licensed under [PolyForm Noncommercial 1.0.0](LICENSE). Commercial or for-profit use requires separate permission. Upstream model, runtime, font and stimulus materials may have their own terms; verify those before redistribution. Issues and pull requests are welcome for research methodology, browser compatibility, gaze accuracy, timing and platform integration.
+
+### Standalone lighting sensitivity diagnostic (dev)
+
+Open the preview page at
+[lighting-tester.html](https://martin-vasilev.github.io/OpenEyeTrack/dev/lighting-tester.html).
+It uses the same version-1 LightingSampler, face model, head feature extraction,
+pose limits and four image regions as the advisory OpenEyeTrack setup check,
+but does not initialize gaze estimation/ELG, calibration or the experiment SDK.
+
+Connect the camera and let exposure settle for a few seconds. For a 30-second
+camera-motion test, keep illumination unchanged: hold still for 0–10 s, gently
+move the camera during 10–20 s, and return to the starting position for 20–30 s.
+Download the CSV and JSON (which includes manual event labels and session
+metadata). With the optional video checkbox enabled, also download the
+local, silent clip. No video or data is automatically uploaded. Share the
+identifiable video only with appropriate consent. Video start/stop offsets
+are approximate browser timestamps, not hardware frame synchronisation.
+
+The tester targets 10 numeric observations per second (300 slots) and logs
+missed or invalid slots separately from low scores. It calculates raw LQI and
+the same four component scores, records per-region luminance quantiles and
+clipping, camera position/pose, eye aspect ratios and reported exposure
+settings when available. The two-second running median is diagnostic only
+and does not change the current OET score. Face detection is sampled at the
+diagnostic rate on CPU rather than following the production inference
+pipeline. There is no gaze-accuracy ground truth.
+
+Repeat with stationary camera/face and changed lighting to distinguish
+movement sensitivity, auto-exposure and changes in illumination. The index is
+experimental and camera-relative, not a measure in lux or gaze accuracy.
